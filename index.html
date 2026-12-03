@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#123c62"><meta name="description" content="دعمي - منصة ذكية لتدبير القسم والدعم التربوي وتتبع التعلمات">
+<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="icons/icon-180.png">
+<title>دعمي | DAAMI</title>
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<div class="app">
+<aside class="side" id="sidebar"><div class="brand"><div class="logo">د</div><div><h1>دعمي | DAAMI</h1><small>نشخّص التعثر، نعالج الصعوبة، ونقيس التقدم</small></div></div>
+<nav class="nav" id="nav">
+<button class="active" data-page="dashboard"><span>▦</span>لوحة القيادة</button>
+<button data-page="classes"><span>🏫</span>الأقسام والمتعلمون</button>
+<button data-page="diagnosis"><span>✓</span>التقويم والتشخيص</button>
+<button data-page="struggles"><span>⚠</span>تحليل التعثرات</button>
+<button data-page="groups"><span>◉</span>مجموعات الدعم</button>
+<button data-page="activities"><span>✎</span>الأنشطة العلاجية</button>
+<button data-page="attendance"><span>◷</span>الغياب والسلوك</button>
+<button data-page="progress"><span>↗</span>تتبع التقدم</button>
+<button data-page="reports"><span>▤</span>التقارير</button>
+<button data-page="assistant"><span>✧</span>المساعد التربوي</button>
+<button data-page="settings"><span>⚙</span>الإعدادات والنسخ</button>
+</nav><div class="side-foot">الإصدار 2.0 · يعمل محلياً دون إنترنت<br>بياناتك محفوظة على هذا الجهاز فقط</div></aside>
+<div class="backdrop" id="backdrop"></div>
+<main class="main"><header class="top"><div style="display:flex;align-items:center;gap:12px"><button class="mobile-menu" id="menuBtn" aria-label="القائمة">☰</button><div><strong id="topTitle">لوحة القيادة</strong><br><small id="today"></small></div></div><div><small id="teacherLabel">فضاء الأستاذ</small></div></header><div class="content" id="view"></div></main>
+</div><div id="modalRoot"></div><div id="toastRoot"></div><div id="printRoot"></div>
+<noscript><p style="padding:20px">يحتاج التطبيق إلى تفعيل JavaScript.</p></noscript>
+<script src="vendor/xlsx.full.min.js"></script>
+<script src="js/core.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/io.js"></script>
+<script src="js/views1.js"></script>
+<script src="js/views2.js"></script>
+<script src="js/views3.js"></script>
+<script src="js/init.js"></script>
+</body></html>
