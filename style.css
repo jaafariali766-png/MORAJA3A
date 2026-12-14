@@ -155,3 +155,9 @@ input[type=month],input[type=color]{border:1px solid #c8d6dd;border-radius:9px;p
 #rpCtl{align-items:center}
 #rpCtl>*{flex:1 1 150px}
 @media print{.kpi{break-inside:avoid}}
+.hbs{display:flex;flex-direction:column;gap:7px;margin:6px 0 12px}
+.hb{display:grid;grid-template-columns:minmax(120px,36%) 1fr 90px;gap:10px;align-items:center;font-size:13px}
+.hbt{background:#eef2f6;border-radius:6px;height:14px;overflow:hidden}
+.hbt i{display:block;height:100%;border-radius:6px}
+.hbv{text-align:left;direction:ltr;font-weight:600}
+@media(max-width:600px){.hb{grid-template-columns:1fr 1fr}.hbt{grid-column:1/3}}

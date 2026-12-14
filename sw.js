@@ -1,6 +1,6 @@
 /* Service Worker — مراجعة: تشغيل كامل دون اتصال بعد أول تحميل */
-const C='muraja3a-v4';
-const ASSETS=['./','index.html','style.css','db.js','reports.js','app.js','vendor/xlsx.full.min.js','manifest.webmanifest','icon.svg','icon-192.png','icon-512.png','icon-maskable-512.png',
+const C='muraja3a-v5';
+const ASSETS=['./','index.html','style.css','db.js','reports.js','surveys.js','surveyform.js','app.js','vendor/xlsx.full.min.js','manifest.webmanifest','icon.svg','icon-192.png','icon-512.png','icon-maskable-512.png',
  'fonts/cairo-arabic-400-normal.woff2','fonts/cairo-arabic-600-normal.woff2','fonts/cairo-arabic-700-normal.woff2','fonts/cairo-latin-400-normal.woff2','fonts/cairo-latin-600-normal.woff2','fonts/cairo-latin-700-normal.woff2'];
 self.addEventListener('install',e=>{e.waitUntil((async()=>{
   const c=await caches.open(C);

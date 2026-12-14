@@ -59,8 +59,8 @@ function schoolYear(){const d=new Date(),y=d.getFullYear();return d.getMonth()>=
 /* ============ نموذج البيانات ============ */
 function defaults(){const diffs=[],skills=[];for(const s of Object.keys(DEF_DIFF)){DEF_DIFF[s].forEach((n,i)=>diffs.push({id:'d_'+s+i,subject:s,name:n}));DEF_SKILL[s].forEach((n,i)=>skills.push({id:'k_'+s+i,subject:s,name:n}))}return{diffs,skills}}
 function freshSettings(){return{teacher:'',school:'',year:schoolYear(),alertDays:14,levels:[3,4,5,6],subjects:JSON.parse(JSON.stringify(DEF_SUBJ)),report:{chart:true,sign:true,footer:''},logo:'',backupDays:30,lastBackup:''}}
-function fresh(){const d=defaults();return{v:APP_VERSION,settings:freshSettings(),students:[],sessions:[],assessments:[],sdiffs:[],diffs:d.diffs,skills:d.skills,activities:[],groups:[],absences:[],notes:[]}}
-const COLS=['students','sessions','assessments','sdiffs','diffs','skills','activities','groups','absences','notes'];
+function fresh(){const d=defaults();return{v:APP_VERSION,settings:freshSettings(),students:[],sessions:[],assessments:[],sdiffs:[],diffs:d.diffs,skills:d.skills,activities:[],groups:[],absences:[],notes:[],surveys:[]}}
+const COLS=['students','sessions','assessments','sdiffs','diffs','skills','activities','groups','absences','notes','surveys'];
 function normalizeDB(o){
  const f=fresh();o=o||{};
  for(const c of COLS)if(!Array.isArray(o[c]))o[c]=f[c];
@@ -93,7 +93,7 @@ const lvList=()=>DB.settings.levels.slice().sort();
 let _db=null,_t=null,_dirty=false;
 function idbOpen(){return new Promise((res,rej)=>{
  if(!window.indexedDB)return rej(new Error('no idb'));
- const r=indexedDB.open('muraja3a',1);
+ const r=indexedDB.open('muraja3a',2);
  r.onupgradeneeded=()=>{const d=r.result;[...COLS,'meta'].forEach(s=>{if(!d.objectStoreNames.contains(s))d.createObjectStore(s,{keyPath:'id'})})};
  r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);r.onblocked=()=>rej(new Error('blocked'))})}
 const idbAll=s=>new Promise((res,rej)=>{const r=_db.transaction(s).objectStore(s).getAll();r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)});

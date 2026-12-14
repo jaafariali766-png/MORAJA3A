@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>استمارة رصد الصعوبات والتعثرات الدراسية</title>
+<style>
+:root{--bg:#f3f8fa;--ink:#1a2b36;--mut:#5b6e7a;--line:#dce6eb;--blue:#1d6fa5;--blue-d:#14507a;--green:#2a9d6f;--red:#c9473f;--amber:#d98e1c}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:'Cairo','Tajawal','Segoe UI',Tahoma,Arial,sans-serif;font-size:15px;line-height:1.7}
+header{background:linear-gradient(135deg,#14507a,#1f8a8a);color:#fff;padding:18px 16px}
+header h1{margin:0;font-size:21px}header p{margin:4px 0 0;opacity:.9;font-size:13.5px}
+main{max-width:880px;margin:0 auto;padding:14px 12px 90px}
+.steps{display:flex;gap:6px;margin:12px 0;flex-wrap:wrap}
+.steps span{flex:1 1 100px;text-align:center;padding:7px 6px;border-radius:9px;background:#e6eef2;color:var(--mut);font-weight:700;font-size:13px}
+.steps span.on{background:var(--blue);color:#fff}.steps span.done{background:#d9f0e6;color:#1e7a55}
+.card{background:#fff;border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:12px;box-shadow:0 1px 3px rgba(20,60,80,.07)}
+label.f{display:block;font-weight:700;margin:10px 0 4px;font-size:14px}
+input[type=text],textarea,input[type=search]{width:100%;border:1px solid #c8d6dd;border-radius:9px;padding:9px 11px;font:inherit;background:#fff}
+textarea{min-height:130px}
+.chips{display:flex;gap:8px;flex-wrap:wrap}
+.chk{display:inline-flex;align-items:center;gap:7px;border:1px solid var(--line);border-radius:9px;padding:7px 12px;cursor:pointer;background:#fff}
+.chk input{width:18px;height:18px}
+.btn{border:1px solid var(--line);background:#fff;border-radius:10px;padding:10px 18px;font:inherit;font-weight:700;cursor:pointer}
+.btn.p{background:var(--blue);color:#fff;border-color:var(--blue)}.btn.g{background:var(--green);color:#fff;border-color:var(--green)}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.bar{height:9px;border-radius:9px;background:#e6eef2;overflow:hidden}.bar i{display:block;height:100%;background:var(--green)}
+.hint{background:#e5f1f8;color:var(--blue-d);border-radius:10px;padding:10px 14px;font-size:13.5px;margin-bottom:10px}
+.warn{background:#fdf1dc;color:#8a5a0a}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+.tabs button{border:0;background:#e6eef2;border-radius:9px;padding:8px 14px;font:inherit;font-weight:700;cursor:pointer;color:var(--mut)}
+.tabs button.on{background:var(--blue);color:#fff}
+details.st{background:#fff;border:1px solid var(--line);border-radius:11px;margin-bottom:8px}
+details.st[open]{border-color:var(--blue)}
+details.st summary{cursor:pointer;padding:11px 14px;display:flex;justify-content:space-between;align-items:center;gap:8px;font-weight:700;list-style:none}
+details.st summary::-webkit-details-marker{display:none}
+.badge{display:inline-block;border-radius:20px;padding:1px 10px;font-size:12.5px;font-weight:700;background:#eceff1;color:#59666e}
+.badge.ok{background:#d9f0e6;color:#1e7a55}.badge.n{background:#fbe9e7;color:var(--red)}
+.body{padding:4px 14px 14px;border-top:1px dashed var(--line)}
+.sub{margin-top:10px}.sub h4{margin:0 0 6px;font-size:14px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:6px}
+.grid label{display:flex;gap:8px;align-items:flex-start;padding:6px 9px;border:1px solid var(--line);border-radius:8px;cursor:pointer;font-size:14px;background:#fafcfd}
+.grid label:has(input:checked){background:#e3f5ec;border-color:var(--green)}
+.grid input{width:18px;height:18px;margin-top:3px;flex:none}
+.x{border:0;background:none;color:var(--red);cursor:pointer;font:inherit;font-size:13px}
+.foot{position:fixed;inset-inline:0;bottom:0;background:#fff;border-top:1px solid var(--line);padding:10px 12px;display:flex;gap:10px;justify-content:center;z-index:5}
+.mut{color:var(--mut)}.sm{font-size:13px}
+.toast{position:fixed;bottom:76px;left:50%;transform:translateX(-50%);background:#1a2b36;color:#fff;padding:9px 18px;border-radius:25px;z-index:9;font-weight:600}
+</style>
+</head>
+<body>
+<header><h1>استمارة رصد الصعوبات والتعثرات الدراسية</h1><p id="sub"></p></header>
+<main>
+ <div class="steps" id="steps"></div>
+ <div id="main"></div>
+</main>
+<div class="foot" id="foot"></div>
+<script>
+'use strict';
+const CFG={"title": "استمارة رصد الصعوبات والتعثرات الدراسية", "year": "", "levels": [3, 4, 5, 6], "subjects": [{"k": "ar", "name": "اللغة العربية", "color": "#1f8a63"}, {"k": "fr", "name": "اللغة الفرنسية", "color": "#2563a8"}, {"k": "math", "name": "الرياضيات", "color": "#b7791f"}], "diffs": {"ar": ["صعوبة التمييز بين الحروف المتشابهة", "صعوبة الربط بين الحرف والصوت", "صعوبة فك الرموز والقراءة", "ضعف الطلاقة القرائية", "صعوبة فهم المقروء", "صعوبة استخراج المعلومات من النص", "ضعف الإملاء", "صعوبة استعمال التراكيب", "صعوبة الصرف والتحويل", "ضعف التعبير الكتابي", "صعوبة بناء الجمل والفقرات"], "fr": ["صعوبة التعرف على الحروف", "صعوبة الربط بين الحروف والأصوات", "صعوبة قراءة المقاطع والكلمات", "ضعف الطلاقة القرائية", "صعوبة فهم النصوص", "ضعف الرصيد المعجمي", "صعوبة القواعد", "صعوبة تصريف الأفعال", "صعوبة بناء الجمل", "ضعف الإنتاج الكتابي"], "math": ["صعوبة قراءة وكتابة الأعداد", "عدم التحكم في القيمة المكانية للأرقام", "صعوبة المقارنة والترتيب", "صعوبة الجمع والطرح", "صعوبة الضرب والقسمة", "صعوبة التعامل مع الكسور", "صعوبة القياس وتحويل الوحدات", "صعوبة الهندسة", "صعوبة حل المسائل", "صعوبة اختيار العملية المناسبة"]}};
+const LV={1:'الأول',2:'الثاني',3:'الثالث',4:'الرابع',5:'الخامس',6:'السادس'};
+const KEY='muraja3a.survey.draft.v1';
+const $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelectorAll(s)];
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const nrm=s=>String(s||'').replace(/[ً-ٰٟـ]/g,'').replace(/[أإآٱ]/g,'ا').replace(/ى/g,'ي').replace(/ة/g,'ه').replace(/\s+/g,' ').trim().toLowerCase();
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+let S=loadDraft()||{id:'sv'+uid(),teacher:'',school:'',year:CFG.year||'',levels:[],raw:{},students:[],step:1,lv:null,sent:false};
+function loadDraft(){try{const d=JSON.parse(localStorage.getItem(KEY));return d&&d.id?d:null}catch(e){return null}}
+function persist(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
+function toast(m){const t=document.createElement('div');t.className='toast';t.textContent=m;document.body.appendChild(t);setTimeout(()=>t.remove(),2600)}
+$('#sub').textContent=(CFG.title||'')+(CFG.year?' — الموسم الدراسي '+CFG.year:'');
+const STEPS=['1. بياناتك والمستويات','2. أسماء التلاميذ','3. رصد الصعوبات','4. الإرسال'];
+
+function render(){
+ $('#steps').innerHTML=STEPS.map((t,i)=>`<span class="${S.step===i+1?'on':S.step>i+1?'done':''}">${t}</span>`).join('');
+ $('#main').innerHTML=[s1,s2,s3,s4][S.step-1]();
+ foot();window.scrollTo(0,0);persist();
+}
+function foot(){
+ const b=(id,t,c)=>`<button class="btn ${c||''}" id="${id}">${t}</button>`;
+ $('#foot').innerHTML=(S.step>1?b('back','→ السابق'):'')+(S.step<4?b('next','التالي ←','p'):'');
+ const bk=$('#back'),nx=$('#next');
+ if(bk)bk.onclick=()=>{S.step--;render()};
+ if(nx)nx.onclick=next;
+}
+function next(){
+ if(S.step===1){
+  S.teacher=$('#teacher').value.trim();S.school=$('#school').value.trim();S.year=$('#year').value.trim();
+  S.levels=$$('input[name=lv]:checked').map(i=>+i.value);
+  if(!S.teacher)return toast('أدخل اسمك');if(!S.school)return toast('أدخل اسم المؤسسة');if(!S.levels.length)return toast('اختر مستوى واحداً على الأقل');
+  S.students=S.students.filter(s=>S.levels.includes(s.level));
+ }else if(S.step===2){
+  const out=[];
+  for(const L of S.levels){
+   S.raw[L]=$('#raw'+L).value;
+   const seen=new Set();
+   S.raw[L].split(/\r?\n/).map(x=>x.replace(/^\s*[\d٠-٩]+\s*[-–.)٫:]*\s*/,'').trim()).filter(Boolean).forEach(n=>{
+    const k=nrm(n);if(seen.has(k))return;seen.add(k);
+    const old=S.students.find(s=>s.level===L&&nrm(s.name)===k);
+    out.push(old||{id:uid(),level:L,name:n,diffs:{},none:false,note:''});
+   });
+  }
+  if(!out.length)return toast('أدخل اسم تلميذ واحد على الأقل');
+  S.students=out;S.lv=S.levels[0];
+ }
+ S.step++;render();if(S.step===3)bind3();if(S.step===4)bind4();
+}
+function s1(){
+ return `<div class="card"><div class="hint">هذه الاستمارة تعمل دون إنترنت. اختر المستويات التي تدرّسها، أدخل أسماء التلاميذ، ثم ضع علامة أمام الصعوبات التي يعاني منها كل تلميذ. في الأخير تحصل على ملف (أو رمز) ترسله إلى منسّق الدعم.</div>
+ <label class="f">اسمك الكامل *</label><input type="text" id="teacher" value="${esc(S.teacher)}">
+ <label class="f">المؤسسة / المجموعة المدرسية *</label><input type="text" id="school" value="${esc(S.school)}">
+ <label class="f">الموسم الدراسي</label><input type="text" id="year" value="${esc(S.year)}">
+ <label class="f">المستويات التي تدرّسها *</label><div class="chips">${(CFG.levels||[3,4,5,6]).map(l=>`<label class="chk"><input type="checkbox" name="lv" value="${l}" ${S.levels.includes(l)?'checked':''}>${LV[l]} ابتدائي</label>`).join('')}</div></div>`;
+}
+function s2(){
+ return `<div class="hint">اكتب أو ألصق أسماء تلاميذ كل مستوى، <b>اسماً في كل سطر</b> (يمكنك نسخها من Excel أو Word). تُحذف الأرقام في بداية الأسطر تلقائياً.</div>`+S.levels.map(L=>`<div class="card"><b>${LV[L]} ابتدائي</b><textarea id="raw${L}" placeholder="مثال:&#10;أمين الحسني&#10;سلمى بنعلي">${esc(S.raw[L]||S.students.filter(s=>s.level===L).map(s=>s.name).join('\n'))}</textarea></div>`).join('');
+}
+const cnt=s=>Object.values(s.diffs).reduce((n,a)=>n+a.length,0);
+const reviewed=s=>s.none||cnt(s)>0;
+function badge(s){return s.none?'<span class="badge ok">لا صعوبات</span>':cnt(s)?`<span class="badge ok">${cnt(s)} صعوبات</span>`:'<span class="badge n">لم يُرصد بعد</span>'}
+function s3(){
+ const L=S.lv||S.levels[0];
+ const list=S.students.filter(s=>s.level===L);
+ const done=S.students.filter(reviewed).length;
+ return `<div class="card"><div class="row" style="justify-content:space-between"><b>تمت مراجعة <span id="done">${done}</span> من ${S.students.length} تلميذاً</b></div><div class="bar" style="margin-top:6px"><i id="pbar" style="width:${S.students.length?done/S.students.length*100:0}%"></i></div></div>
+ <div class="tabs" id="tabs">${S.levels.map(l=>`<button data-l="${l}" class="${l===L?'on':''}">${LV[l]} (${S.students.filter(s=>s.level===l).length})</button>`).join('')}</div>
+ <input type="search" id="q" placeholder="بحث عن تلميذ…" style="margin-bottom:10px">
+ <div id="list">${list.map(card).join('')}</div>
+ <div class="card row"><input type="text" id="newn" placeholder="إضافة تلميذ نسيته…" style="flex:1"><button class="btn" id="addn">إضافة</button></div>`;
+}
+function card(s){
+ return `<details class="st" data-id="${s.id}" data-name="${esc(nrm(s.name))}"><summary><span>${esc(s.name)}</span><span><span data-b>${badge(s)}</span> <button class="x" data-rm="${s.id}" title="حذف من اللائحة">✕</button></span></summary><div class="body">
+ <label class="chk" style="margin-top:8px"><input type="checkbox" data-none ${s.none?'checked':''}> لا توجد صعوبات ظاهرة لدى هذا التلميذ</label>
+ ${CFG.subjects.map(sb=>`<div class="sub"><h4 style="color:${sb.color}">${esc(sb.name)}</h4><div class="grid">${(CFG.diffs[sb.k]||[]).map((d,i)=>`<label><input type="checkbox" data-k="${sb.k}" data-i="${i}" ${(s.diffs[sb.k]||[]).includes(d)?'checked':''}>${esc(d)}</label>`).join('')||'<span class="mut sm">لا صعوبات معرّفة</span>'}</div></div>`).join('')}
+ <label class="f">صعوبات أخرى / ملاحظة (اختياري)</label><textarea data-note style="min-height:60px">${esc(s.note)}</textarea></div></details>`;
+}
+function refreshProg(){const d=S.students.filter(reviewed).length;$('#done').textContent=d;$('#pbar').style.width=(S.students.length?d/S.students.length*100:0)+'%'}
+function bind3(){
+ const main=$('#main');
+ $('#tabs').onclick=e=>{const b=e.target.closest('button[data-l]');if(!b)return;S.lv=+b.dataset.l;render();bind3()};
+ $('#q').oninput=e=>{const q=nrm(e.target.value);$$('#list details').forEach(d=>d.hidden=!!q&&!d.dataset.name.includes(q))};
+ $('#addn').onclick=()=>{const n=$('#newn').value.trim();if(!n)return;if(S.students.some(s=>s.level===S.lv&&nrm(s.name)===nrm(n)))return toast('الاسم موجود');S.students.push({id:uid(),level:S.lv,name:n,diffs:{},none:false,note:''});persist();render();bind3()};
+ $('#list').onclick=e=>{const r=e.target.closest('[data-rm]');if(r){e.preventDefault();if(confirm('حذف هذا التلميذ من اللائحة؟')){S.students=S.students.filter(s=>s.id!==r.dataset.rm);render();bind3()}}};
+ $('#list').onchange=e=>{
+  const t=e.target,det=t.closest('details'),s=S.students.find(x=>x.id===det.dataset.id);if(!s)return;
+  if(t.hasAttribute('data-none')){s.none=t.checked;if(t.checked){s.diffs={};$$('input[data-k]',det).forEach(c=>c.checked=false)}}
+  else if(t.dataset.k){const k=t.dataset.k,d=CFG.diffs[k][+t.dataset.i];s.diffs[k]=s.diffs[k]||[];if(t.checked){if(!s.diffs[k].includes(d))s.diffs[k].push(d);s.none=false;$('[data-none]',det).checked=false}else s.diffs[k]=s.diffs[k].filter(x=>x!==d);if(!s.diffs[k].length)delete s.diffs[k]}
+  $('[data-b]',det).innerHTML=badge(s);refreshProg();persist();
+ };
+ $('#list').oninput=e=>{if(e.target.hasAttribute('data-note')){const s=S.students.find(x=>x.id===e.target.closest('details').dataset.id);if(s){s.note=e.target.value;persist()}}};
+}
+function payload(){
+ return{type:'muraja3a-survey',v:1,id:S.id,created:new Date().toISOString(),teacher:S.teacher,school:S.school,year:S.year,levels:S.levels,
+  students:S.students.map(s=>({name:s.name,level:s.level,none:!!s.none,reviewed:reviewed(s),diffs:s.diffs,note:s.note||''}))};
+}
+const code=()=>'MRJ1:'+btoa(unescape(encodeURIComponent(JSON.stringify(payload()))));
+function fname(){const t=(S.teacher+'-'+S.school).replace(/[^\p{L}\p{N}]+/gu,'_').slice(0,40);return 'rasd-'+t+'-'+new Date().toISOString().slice(0,10)+'.json'}
+function s4(){
+ const n=S.students.length,d=S.students.filter(s=>cnt(s)>0).length,u=S.students.filter(s=>!reviewed(s)).length;
+ return `<div class="card"><b>ملخص</b><p style="margin:6px 0">الأستاذ(ة): <b>${esc(S.teacher)}</b> — ${esc(S.school)}<br>عدد التلاميذ: <b>${n}</b> · لديهم صعوبات: <b>${d}</b> · بلا صعوبات: <b>${S.students.filter(s=>s.none).length}</b></p>
+ ${u?`<div class="hint warn">يوجد <b>${u}</b> تلاميذ لم يُرصد لهم شيء (لا علامة ولا «لا صعوبات»). يمكنك الرجوع لاستكمالهم، أو إرسال الاستمارة كما هي.</div>`:'<div class="hint">اكتملت مراجعة جميع التلاميذ ✔</div>'}</div>
+ <div class="card"><b>إرسال النتائج</b><p class="mut sm">اختر طريقة واحدة، ثم أرسل الملف أو الرمز إلى منسّق الدعم (واتساب، بريد إلكتروني…). لا تُرسَل البيانات إلى أي خادم من هذه الصفحة.</p>
+ <div class="row"><button class="btn g" id="dl">⬇ تنزيل ملف النتائج</button><button class="btn p" id="share">↗ مشاركة (واتساب…)</button><button class="btn" id="copy">⧉ نسخ الرمز</button></div>
+ <label class="f">الرمز النصي (يمكن لصقه في رسالة واتساب)</label><textarea id="code" readonly style="min-height:70px;font-size:12px;direction:ltr"></textarea></div>
+ <div class="card"><button class="btn" id="reset">بدء استمارة جديدة (يمسح هذه المسودة)</button></div>`;
+}
+function bind4(){
+ $('#code').value=code();
+ const file=()=>new File([JSON.stringify(payload(),null,1)],fname(),{type:'application/json'});
+ $('#dl').onclick=()=>{const f=file(),a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=f.name;document.body.appendChild(a);a.click();a.remove();toast('تم تنزيل الملف — أرسله الآن')};
+ $('#share').onclick=async()=>{try{const f=file();if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f],title:'استمارة رصد الصعوبات',text:'استمارة '+S.teacher})}else{toast('المشاركة غير مدعومة هنا: نزّل الملف أو انسخ الرمز')}}catch(e){}};
+ $('#copy').onclick=()=>{const t=$('#code');t.select();try{navigator.clipboard.writeText(t.value).then(()=>toast('تم نسخ الرمز'),()=>{document.execCommand('copy');toast('تم نسخ الرمز')})}catch(e){document.execCommand('copy');toast('تم نسخ الرمز')}};
+ $('#reset').onclick=()=>{if(confirm('سيتم مسح كل ما أدخلته. متأكد؟')){localStorage.removeItem(KEY);S={id:'sv'+uid(),teacher:'',school:'',year:CFG.year||'',levels:[],raw:{},students:[],step:1,lv:null};render()}};
+}
+render();if(S.step===3)bind3();if(S.step===4)bind4();
+</script>
+</body>
+</html>

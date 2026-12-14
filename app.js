@@ -2,7 +2,7 @@
 /* ====================================================================
    app.js — الواجهة: الصفحات، المسارات، الأحداث، الإقلاع
    ==================================================================== */
-const ui={stuQ:'',stuLevel:'',stuSubj:'',stuStatus:'',stuSort:'name',tab:'info',trk:{sid:'',subject:'',bucket:'week',from:'',to:''},bank:{subj:'',kind:'diff'},sesSubj:'',sesQ:'',actSubj:'',absTab:'abs',absSid:'',rep:null,rp:{type:'class'},imp:null,sf:null,preStudent:null,preGroup:null};
+const ui={stuQ:'',stuLevel:'',stuSubj:'',stuStatus:'',stuSort:'name',tab:'info',trk:{sid:'',subject:'',bucket:'week',from:'',to:''},bank:{subj:'',kind:'diff'},sesSubj:'',sesQ:'',actSubj:'',absTab:'abs',absSid:'',rep:null,rp:{type:'class'},sv:{level:'',subject:'',teacher:''},imp:null,sf:null,preStudent:null,preGroup:null};
 function toast(m){const t=document.createElement('div');t.className='toast';t.textContent=m;document.body.appendChild(t);setTimeout(()=>t.remove(),2800)}
 let modalCb=null;
 function modal(title,body,onSave,saveLabel='حفظ'){
@@ -440,8 +440,8 @@ function removeDemo(){
 }
 
 /* ============ المسارات والرسم ============ */
-const NAV=[['dashboard','لوحة القيادة','home'],['students','المتعلمون','users'],['sessions','حصص الدعم','book'],['tracking','التتبع والتطور','trend'],['activities','الأنشطة العلاجية','layers'],['groups','مجموعات الدعم','users'],['insights','التحليل الذكي','star'],['absences','الغياب والملاحظات','bell'],['reports','التقارير','file'],['data','استيراد وتصدير','up'],['bank','الصعوبات والمهارات','target'],['settings','الإعدادات','set']];
-const ROUTES={dashboard:pageDashboard,students:pageStudents,student:pageProfile,session:pageSession,sessions:pageSessions,tracking:pageTracking,bank:pageBank,settings:pageSettings,report:pageReport,reports:pageReports,activities:pageActivities,groups:pageGroups,insights:pageInsights,absences:pageAbsences,data:pageData,help:pageHelp};
+const NAV=[['dashboard','لوحة القيادة','home'],['students','المتعلمون','users'],['sessions','حصص الدعم','book'],['tracking','التتبع والتطور','trend'],['activities','الأنشطة العلاجية','layers'],['groups','مجموعات الدعم','users'],['insights','التحليل الذكي','star'],['absences','الغياب والملاحظات','bell'],['surveys','استمارات الأساتذة','target'],['reports','التقارير','file'],['data','استيراد وتصدير','up'],['bank','الصعوبات والمهارات','target'],['settings','الإعدادات','set']];
+const ROUTES={dashboard:pageDashboard,students:pageStudents,student:pageProfile,session:pageSession,sessions:pageSessions,tracking:pageTracking,bank:pageBank,settings:pageSettings,report:pageReport,reports:pageReports,activities:pageActivities,groups:pageGroups,surveys:pageSurveys,insights:pageInsights,absences:pageAbsences,data:pageData,help:pageHelp};
 function render(){
  const h=location.hash.slice(1)||'dashboard';const i=h.indexOf('-');const p=i<0?h:h.slice(0,i),arg=i<0?'':h.slice(i+1);
  const f=ROUTES[p]||pageDashboard;
@@ -460,7 +460,8 @@ const PART={
  reports:()=>{$('#rpBody').innerHTML=buildReportHTML()},
  reportsAll:()=>render(),
  activitiesAll:()=>render(),
- absAll:()=>render()
+ absAll:()=>render(),
+ surveysAll:()=>render()
 };
 function openNav(){$('#side').classList.add('open');$('#ov').classList.add('open')}
 function closeNav(){$('#side').classList.remove('open');$('#ov').classList.remove('open')}
@@ -545,7 +546,7 @@ const ACT={
  seedDemo,rmDemo(){confirmBox('حذف كل السجلات الموسومة «تجريبي» فقط؟',removeDemo,'حذف التجريبي')},
  print(){window.print()}
 };
-Object.assign(ACT,REPORT_ACT);
+Object.assign(ACT,REPORT_ACT,SURVEY_ACT);
 function subjForm(k){
  const v=k?SUBJ[k]:{name:'',short:'',color:PALETTE[Object.keys(SUBJ).length%PALETTE.length],on:true};
  modal(k?'تعديل المادة':'مادة جديدة',`<div class="field"><label>الاسم الكامل *</label><input type="text" name="name" value="${esc(v.name)}" required></div><div class="fr2"><div class="field"><label>الاسم المختصر</label><input type="text" name="short" value="${esc(v.short)}"></div><div class="field"><label>اللون</label><input type="color" name="color" value="${v.color}" style="height:42px"></div></div><label class="chk"><input type="checkbox" name="on" ${v.on!==false?'checked':''}>مفعّلة</label>`,f=>{
@@ -564,7 +565,7 @@ const CHG={
  logoFile(el){const f=el.files[0];if(!f)return;if(f.size>600*1024){toast('الصورة كبيرة (الحد 600 ك.ب)');return}const r=new FileReader();r.onload=()=>{DB.settings.logo=r.result;save();render()};r.readAsDataURL(f)},
  importDB(el){const f=el.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{try{const o=JSON.parse(r.result);if(!Array.isArray(o.students)||!Array.isArray(o.sessions))throw 0;confirmBox(`استبدال كل البيانات الحالية بمحتوى النسخة المستوردة (${o.students.length} متعلماً، ${o.sessions.length} حصة)؟`,()=>{restoreJSON(r.result);toast('تمت استعادة البيانات');render()},'استعادة')}catch(e){toast('الملف غير صالح')}};r.readAsText(f);el.value=''}
 };
-Object.assign(CHG,REPORT_CHG);
+Object.assign(CHG,REPORT_CHG,SURVEY_CHG);
 document.addEventListener('click',e=>{const el=e.target.closest('[data-act]');if(!el)return;const f=ACT[el.dataset.act];if(f){if(el.tagName!=='INPUT')e.preventDefault();f(el,e)}});
 function onBind(e){
  const t=e.target;

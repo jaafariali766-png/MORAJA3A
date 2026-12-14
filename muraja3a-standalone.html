@@ -164,6 +164,12 @@ input[type=month],input[type=color]{border:1px solid #c8d6dd;border-radius:9px;p
 #rpCtl{align-items:center}
 #rpCtl>*{flex:1 1 150px}
 @media print{.kpi{break-inside:avoid}}
+.hbs{display:flex;flex-direction:column;gap:7px;margin:6px 0 12px}
+.hb{display:grid;grid-template-columns:minmax(120px,36%) 1fr 90px;gap:10px;align-items:center;font-size:13px}
+.hbt{background:#eef2f6;border-radius:6px;height:14px;overflow:hidden}
+.hbt i{display:block;height:100%;border-radius:6px}
+.hbv{text-align:left;direction:ltr;font-weight:600}
+@media(max-width:600px){.hb{grid-template-columns:1fr 1fr}.hbt{grid-column:1/3}}
 </style>
 </head>
 <body>
@@ -293,8 +299,8 @@ function schoolYear(){const d=new Date(),y=d.getFullYear();return d.getMonth()>=
 /* ============ نموذج البيانات ============ */
 function defaults(){const diffs=[],skills=[];for(const s of Object.keys(DEF_DIFF)){DEF_DIFF[s].forEach((n,i)=>diffs.push({id:'d_'+s+i,subject:s,name:n}));DEF_SKILL[s].forEach((n,i)=>skills.push({id:'k_'+s+i,subject:s,name:n}))}return{diffs,skills}}
 function freshSettings(){return{teacher:'',school:'',year:schoolYear(),alertDays:14,levels:[3,4,5,6],subjects:JSON.parse(JSON.stringify(DEF_SUBJ)),report:{chart:true,sign:true,footer:''},logo:'',backupDays:30,lastBackup:''}}
-function fresh(){const d=defaults();return{v:APP_VERSION,settings:freshSettings(),students:[],sessions:[],assessments:[],sdiffs:[],diffs:d.diffs,skills:d.skills,activities:[],groups:[],absences:[],notes:[]}}
-const COLS=['students','sessions','assessments','sdiffs','diffs','skills','activities','groups','absences','notes'];
+function fresh(){const d=defaults();return{v:APP_VERSION,settings:freshSettings(),students:[],sessions:[],assessments:[],sdiffs:[],diffs:d.diffs,skills:d.skills,activities:[],groups:[],absences:[],notes:[],surveys:[]}}
+const COLS=['students','sessions','assessments','sdiffs','diffs','skills','activities','groups','absences','notes','surveys'];
 function normalizeDB(o){
  const f=fresh();o=o||{};
  for(const c of COLS)if(!Array.isArray(o[c]))o[c]=f[c];
@@ -327,7 +333,7 @@ const lvList=()=>DB.settings.levels.slice().sort();
 let _db=null,_t=null,_dirty=false;
 function idbOpen(){return new Promise((res,rej)=>{
  if(!window.indexedDB)return rej(new Error('no idb'));
- const r=indexedDB.open('muraja3a',1);
+ const r=indexedDB.open('muraja3a',2);
  r.onupgradeneeded=()=>{const d=r.result;[...COLS,'meta'].forEach(s=>{if(!d.objectStoreNames.contains(s))d.createObjectStore(s,{keyPath:'id'})})};
  r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);r.onblocked=()=>rej(new Error('blocked'))})}
 const idbAll=s=>new Promise((res,rej)=>{const r=_db.transaction(s).objectStore(s).getAll();r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)});
@@ -865,9 +871,154 @@ const REPORT_CHG={
 <script>
 'use strict';
 /* ====================================================================
+   surveys.js — استمارات الأساتذة لرصد الصعوبات: تنزيل الاستمارة، استيراد النتائج،
+   التحليل، وإدراج التلاميذ في التطبيق. (كل شيء محلي، دون خادم)
+   ==================================================================== */
+const SV_LIMITS={students:2000,diffs:80,text:600};
+
+/* ---- تنزيل ملف الاستمارة (يحمل بنك الصعوبات الحالي) ---- */
+function surveyConfig(){
+ const diffs={};SK.forEach(k=>diffs[k]=DB.diffs.filter(d=>d.subject===k).map(d=>d.name));
+ return{title:'استمارة رصد الصعوبات والتعثرات الدراسية'+(DB.settings.school?' — '+DB.settings.school:''),year:DB.settings.year,levels:lvList(),subjects:SK.map(k=>({k,name:SUBJ[k].name,color:SUBJ[k].color})),diffs};
+}
+function downloadSurveyForm(){
+ if(typeof SURVEY_TPL==='undefined')return toast('قالب الاستمارة غير متوفر');
+ const html=SURVEY_TPL.replace('__CFG__',()=>JSON.stringify(surveyConfig()).replace(/</g,'\\u003c'));
+ dlBlob(html,'survey-form.html','text/html');toast('تم تنزيل ملف الاستمارة — أرسله إلى الأساتذة');
+}
+
+/* ---- استيراد النتائج ---- */
+function svParse(text){
+ text=String(text||'').trim();if(!text)throw new Error('فارغ');
+ if(text.startsWith('MRJ1:'))text=decodeURIComponent(escape(atob(text.slice(5).replace(/\s+/g,''))));
+ const o=JSON.parse(text);
+ if(!o||o.type!=='muraja3a-survey'||!Array.isArray(o.students)||!o.id)throw new Error('ليس ملف استمارة صالحاً');
+ const cut=(s,n=SV_LIMITS.text)=>String(s??'').slice(0,n);
+ const students=o.students.slice(0,SV_LIMITS.students).map(s=>{
+  const diffs={};
+  if(s&&s.diffs&&typeof s.diffs==='object')for(const k of Object.keys(s.diffs).slice(0,12)){if(Array.isArray(s.diffs[k]))diffs[cut(k,30)]=s.diffs[k].slice(0,SV_LIMITS.diffs).map(x=>cut(x,200)).filter(Boolean)}
+  const lv=Math.round(+s.level);
+  return{name:cut(s.name,120).trim(),level:lv>=1&&lv<=6?lv:0,none:!!s.none,reviewed:!!s.reviewed,diffs,note:cut(s.note)};
+ }).filter(s=>s.name&&s.level);
+ return{id:cut(o.id,40),created:cut(o.created,40),teacher:cut(o.teacher,120),school:cut(o.school,160),year:cut(o.year,20),levels:(Array.isArray(o.levels)?o.levels:[]).map(Number).filter(n=>n>=1&&n<=6),students};
+}
+function svImport(texts){
+ let ok=0,dup=0,bad=0;
+ texts.forEach(t=>{try{const o=svParse(t);if(DB.surveys.some(s=>s.id===o.id)){dup++;return}DB.surveys.push(Object.assign(o,{importedAt:today(),enrolled:false}));ok++}catch(e){bad++}});
+ if(ok)save();
+ toast(`استُوردت ${ok} استمارة`+(dup?` · ${dup} مكررة تُجوهلت`:'')+(bad?` · ${bad} غير صالحة`:''));
+ render();
+}
+
+/* ---- التجميع والتحليل ---- */
+function svFlat(f){
+ const out=[];
+ for(const sv of DB.surveys){
+  if(f.teacher&&sv.id!==f.teacher)continue;
+  for(const st of sv.students){
+   if(f.level&&String(st.level)!==f.level)continue;
+   const diffs=[];
+   for(const k of Object.keys(st.diffs)){if(f.subject&&k!==f.subject)continue;st.diffs[k].forEach(d=>diffs.push({k,d}))}
+   out.push({sv,st,diffs});
+  }
+ }
+ return out;
+}
+const pct=(a,b)=>b?Math.round(a/b*100):0;
+const hbars=(items,max)=>`<div class="hbs">${items.map(i=>`<div class="hb"><div class="hbl">${i.label}</div><div class="hbt"><i style="width:${max?Math.max(2,i.v/max*100):0}%;background:${i.color||'#1d6fa5'}"></i></div><div class="hbv">${i.txt}</div></div>`).join('')}</div>`;
+function surveyReport(f){
+ const rows=svFlat(f),N=rows.length,withD=rows.filter(r=>r.diffs.length),nD=withD.length;
+ const reviewed=rows.filter(r=>r.st.reviewed||r.st.none||Object.keys(r.st.diffs).length).length;
+ const sn=k=>SUBJ[k]?SUBJ[k].name:k,sc=k=>SUBJ[k]?SUBJ[k].color:'#7f8c8d';
+ const dc={};rows.forEach(r=>r.diffs.forEach(x=>{const key=x.k+'|'+x.d;dc[key]=(dc[key]||0)+1}));
+ const top=Object.entries(dc).map(([key,n])=>{const [k,d]=key.split('|');return{k,d,n}}).sort((a,b)=>b.n-a.n);
+ const levels=[...new Set(rows.map(r=>r.st.level))].sort();
+ const subs=[...new Set(rows.flatMap(r=>Object.keys(r.st.diffs)))].filter(k=>!f.subject||k===f.subject);
+ const heat=l=>subs.map(k=>{const a=rows.filter(r=>r.st.level===l);const n=a.filter(r=>(r.st.diffs[k]||[]).length).length,p=pct(n,a.length);return `<span style="display:block;background:rgba(201,71,63,${(p/100*.65).toFixed(2)});padding:2px 8px;border-radius:6px;text-align:center">${p}% <span class="mut sm">(${n})</span></span>`});
+ const svs=DB.surveys.filter(s=>!f.teacher||s.id===f.teacher);
+ const byT=svs.map(sv=>{const a=rows.filter(r=>r.sv===sv);const w=a.filter(r=>r.diffs.length).length;return[`<b>${esc(sv.teacher)}</b>`,esc(sv.school),sv.levels.map(l=>LEVELS[l]).join('، '),String(a.length),String(w),pct(w,a.length)+'%']});
+ const need=withD.slice().sort((a,b)=>b.diffs.length-a.diffs.length).slice(0,15);
+ const notes=rows.filter(r=>r.st.note&&r.st.note.trim()).slice(0,40);
+ const none=!N;
+ return{title:'تحليل استمارات رصد الصعوبات (الأساتذة)',sub:[f.level?LEVELS[f.level]:'كل المستويات',f.subject?sn(f.subject):'كل المواد',f.teacher?'استمارة واحدة':'كل الاستمارات ('+svs.length+')'].join(' — '),
+  kpis:[{l:'استمارات واردة',v:svs.length},{l:'تلاميذ شملهم الرصد',v:N},{l:'لديهم صعوبة فأكثر',v:'<bdi dir="ltr">'+nD+' · '+pct(nD,N)+'%</bdi>'},{l:'متوسط الصعوبات لكل تلميذ معنيّ',v:nD?n1(withD.reduce((s,r)=>s+r.diffs.length,0)/nD):'—'},{l:'لم تُراجَع بياناتهم',v:N-reviewed}],
+  blocks:none?[]:[
+   {h:'الصعوبات الأكثر انتشاراً',html:hbars(top.slice(0,12).map(t=>({label:esc(t.d)+' <span class="mut sm">('+esc(sn(t.k))+')</span>',v:t.n,txt:t.n+' · '+pct(t.n,N)+'%',color:sc(t.k)})),top[0]?top[0].n:0),table:{head:['#','المادة','الصعوبة','عدد التلاميذ','% من التلاميذ'],rows:top.slice(0,30).map((t,i)=>[String(i+1),esc(sn(t.k)),esc(t.d),String(t.n),pct(t.n,N)+'%'])},note:'النسبة محسوبة من مجموع التلاميذ الذين شملهم الرصد بعد تطبيق المرشحات.'},
+   {h:'حسب المادة',table:{head:['المادة','تلاميذ لديهم صعوبة','% من التلاميذ','مجموع الصعوبات المرصودة'],rows:subs.map(k=>{const a=rows.filter(r=>(r.st.diffs[k]||[]).length);return[esc(sn(k)),String(a.length),pct(a.length,N)+'%',String(a.reduce((s,r)=>s+r.st.diffs[k].length,0))]})}},
+   {h:'حسب المستوى الدراسي',table:{head:['المستوى','تلاميذ','لديهم صعوبة','%','متوسط الصعوبات (للمعنيّين)','أكثر صعوبة شيوعاً'],rows:levels.map(l=>{const a=rows.filter(r=>r.st.level===l),w=a.filter(r=>r.diffs.length);const c={};w.forEach(r=>r.diffs.forEach(x=>c[x.d]=(c[x.d]||0)+1));const t=Object.entries(c).sort((x,y)=>y[1]-x[1])[0];return[LEVELS[l],String(a.length),String(w.length),pct(w.length,a.length)+'%',w.length?n1(w.reduce((s,r)=>s+r.diffs.length,0)/w.length):'—',t?esc(t[0])+' ('+t[1]+')':'—']})}},
+   {h:'خريطة حرارية: نسبة التلاميذ المتعثرين (المستوى × المادة)',table:{head:['المستوى',...subs.map(k=>esc(sn(k)))],rows:levels.map(l=>[LEVELS[l],...heat(l)])}},
+   {h:'حسب الأستاذ والمؤسسة',table:{head:['الأستاذ(ة)','المؤسسة','المستويات','تلاميذ','لديهم صعوبة','%'],rows:byT}},
+   {h:'التلاميذ الأكثر حاجة إلى دعم (أكبر عدد من الصعوبات)',table:{head:['التلميذ','المستوى','المؤسسة','عدد الصعوبات','المواد'],rows:need.map(r=>[`<b>${esc(r.st.name)}</b>`,LEVELS[r.st.level],esc(r.sv.school),String(r.diffs.length),[...new Set(r.diffs.map(x=>sn(x.k)))].map(esc).join('، ')])}},
+   notes.length?{h:'ملاحظات الأساتذة',table:{head:['التلميذ','الأستاذ(ة)','الملاحظة'],rows:notes.map(r=>[esc(r.st.name),esc(r.sv.teacher),esc(r.st.note)])}}:null
+  ]};
+}
+
+/* ---- إدراج التلاميذ المرصودين في «المتعلمون» ---- */
+function svEnrollPlan(sv){
+ const rows=sv.students.filter(s=>Object.values(s.diffs).some(a=>a.length));
+ let nNew=0,nOld=0;rows.forEach(s=>{if(DB.students.some(x=>x.level===s.level&&nrm(x.name)===nrm(s.name)))nOld++;else nNew++});
+ return{rows,nNew,nOld};
+}
+function svEnroll(sv){
+ const {rows}=svEnrollPlan(sv);let ns=0,nd=0;
+ for(const s of rows){
+  let st=DB.students.find(x=>x.level===s.level&&nrm(x.name)===nrm(s.name));
+  const subs=Object.keys(s.diffs).filter(k=>SUBJ[k]&&s.diffs[k].length);
+  if(!st){st={id:uid(),name:s.name,level:s.level,group:sv.school||'',joinDate:today(),subjects:subs,info:'مصدر الرصد: استمارة الأستاذ(ة) '+sv.teacher,notes:s.note||'',reco:'',diag:{}};DB.students.push(st);ns++}
+  else subs.forEach(k=>{if(!st.subjects.includes(k))st.subjects.push(k)});
+  for(const k of subs)for(const name of s.diffs[k]){
+   let d=DB.diffs.find(x=>x.subject===k&&nrm(x.name)===nrm(name));
+   if(!d){d={id:uid(),subject:k,name};DB.diffs.push(d)}
+   if(!DB.sdiffs.some(r=>r.sid===st.id&&r.diffId===d.id)){DB.sdiffs.push(newSDiff(st.id,d.id,'todo',today()));nd++}
+  }
+ }
+ sv.enrolled=true;save();toast(`أُدرج ${ns} تلميذاً جديداً و${nd} صعوبة في ملفاتهم`);render();
+}
+
+/* ---- الصفحة ---- */
+function pageSurveys(){
+ const f=ui.sv,svs=DB.surveys;
+ const lvs=[...new Set(svs.flatMap(s=>s.students.map(x=>x.level)))].sort();
+ let analysis='';
+ if(svs.length){const R=surveyReport(f);CUR_REPORT=R;CUR_STUDENT=null;analysis=`<div class="card mb noprint"><div class="filters"><select data-bind="sv.level" data-part="surveysAll"><option value="">كل المستويات</option>${lvs.map(l=>`<option value="${l}" ${f.level===String(l)?'selected':''}>${LEVELS[l]}</option>`).join('')}</select><select data-bind="sv.subject" data-part="surveysAll">${subjOpts(f.subject,'كل المواد')}</select><select data-bind="sv.teacher" data-part="surveysAll"><option value="">كل الأساتذة</option>${svs.map(s=>`<option value="${esc(s.id)}" ${f.teacher===s.id?'selected':''}>${esc(s.teacher)} — ${esc(s.school)}</option>`).join('')}</select></div></div>${R.blocks.length?renderReport(R):'<div class="empty">لا معطيات مطابقة للمرشحات.</div>'}`}
+ return `<div class="ph noprint"><div><h1>استمارات الأساتذة</h1><p>رصد الصعوبات والتعثرات لدى التلاميذ بشكل جماعي، وتحليلها هنا</p></div><div class="row"><button class="btn primary" data-act="svForm">${ico('down')}تنزيل استمارة الأساتذة</button>${svs.length?`<button class="btn" data-act="print">${ico('print')}طباعة / PDF</button><button class="btn" data-act="rpExcel">${ico('down')}Excel</button>`:''}</div></div>
+ <div class="grid g2 mb noprint">
+  <div class="card"><h3>${ico('file')}كيف تعمل؟</h3><ol style="margin:0;padding-inline-start:20px"><li>نزّل ملف الاستمارة وأرسله إلى الأساتذة (واتساب، بريد…). يعمل عندهم دون إنترنت، على الهاتف أو الحاسوب.</li><li>يختار الأستاذ مستوياته، يكتب أسماء تلاميذه، ويضع علامة أمام صعوبات كل تلميذ.</li><li>يرسل لك ملف النتائج (أو رمزاً نصياً)، فتستورده هنا ويظهر التحليل فوراً.</li></ol><p class="mut sm" style="margin:8px 0 0">لا تمر البيانات عبر أي خادم: تنتقل فقط بالطريقة التي تختارها أنت والأستاذ.</p></div>
+  <div class="card"><h3>${ico('up')}استيراد النتائج</h3><div class="row mb"><label class="btn primary">${ico('up')}اختيار ملفات النتائج<input type="file" accept=".json,.txt,application/json" multiple data-chg="svFiles" style="display:none"></label></div><label class="sm mut">أو ألصق الرمز النصي الذي أرسله الأستاذ:</label><textarea id="svCode" placeholder="MRJ1:..." style="min-height:64px;direction:ltr"></textarea><div style="margin-top:8px"><button class="btn" data-act="svPaste">استيراد من الرمز</button></div></div>
+ </div>
+ ${svs.length?`<div class="card mb noprint"><h3>${ico('users')}الاستمارات الواردة (${svs.length})</h3><div class="tw"><table class="tbl"><tr><th>الأستاذ(ة)</th><th>المؤسسة</th><th>المستويات</th><th>تلاميذ</th><th>لديهم صعوبة</th><th>أُنجزت</th><th></th></tr>${svs.map(s=>{const w=s.students.filter(x=>Object.values(x.diffs).some(a=>a.length)).length;return `<tr><td><b>${esc(s.teacher)}</b></td><td>${esc(s.school)}</td><td>${s.levels.map(l=>LEVELS[l]).join('، ')}</td><td>${s.students.length}</td><td>${w}</td><td>${s.created?fmt(s.created.slice(0,10)):'—'}</td><td><div class="row" style="flex-wrap:nowrap"><button class="btn sm ${s.enrolled?'':'green'}" data-act="svEnroll" data-id="${esc(s.id)}" title="إضافة التلاميذ المعنيين وصعوباتهم إلى المتعلمين">${s.enrolled?'أُدرجت ✔':'إدراج في المتعلمين'}</button><button class="btn sm danger" data-act="svDel" data-id="${esc(s.id)}">${ico('trash')}</button></div></td></tr>`}).join('')}</table></div></div>`:'<div class="card noprint"><div class="empty"><b>لا استمارات واردة بعد</b>نزّل الاستمارة وأرسلها إلى الأساتذة، ثم استورد نتائجهم هنا.</div></div>'}
+ ${analysis}`;
+}
+const SURVEY_ACT={
+ svForm(){downloadSurveyForm()},
+ svPaste(){const t=$('#svCode').value;if(!t.trim())return toast('ألصق الرمز أولاً');svImport([t])},
+ svDel(el){const s=DB.surveys.find(x=>x.id===el.dataset.id);confirmBox(`حذف استمارة «${esc(s.teacher)}» ونتائجها؟ (لا يُحذف التلاميذ الذين أُدرجوا سابقاً)`,()=>{DB.surveys=DB.surveys.filter(x=>x.id!==s.id);if(ui.sv.teacher===s.id)ui.sv.teacher='';save();render()})},
+ svEnroll(el){
+  const sv=DB.surveys.find(x=>x.id===el.dataset.id),p=svEnrollPlan(sv);
+  if(!p.rows.length)return toast('لا تلاميذ لديهم صعوبات في هذه الاستمارة');
+  modal('إدراج التلاميذ في «المتعلمون»',`<p>سيُضاف <b>${p.nNew}</b> تلميذاً جديداً${p.nOld?`، وسيُستكمل ملف <b>${p.nOld}</b> تلاميذ موجودين أصلاً (بالاسم والمستوى)`:''}، مع تسجيل صعوباتهم بحالة «لم تعالج بعد».</p><p class="mut sm">لا يُحذف أو يُعدَّل أي شيء موجود، ولا تُنشأ نسخ مكررة.</p>`,()=>{svEnroll(sv);return true},'إدراج');
+ }
+};
+const SURVEY_CHG={
+ svFiles(el){
+  const files=[...el.files];if(!files.length)return;
+  Promise.all(files.map(f=>new Promise(res=>{const r=new FileReader();r.onload=()=>res(String(r.result));r.onerror=()=>res('');r.readAsText(f)}))).then(t=>svImport(t));
+  el.value='';
+ }
+};
+
+</script>
+<script>
+/* مولَّد من survey-template.html */
+const SURVEY_TPL="<!DOCTYPE html>\n<html lang=\"ar\" dir=\"rtl\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\n<title>استمارة رصد الصعوبات والتعثرات الدراسية<\/title>\n<style>\n:root{--bg:#f3f8fa;--ink:#1a2b36;--mut:#5b6e7a;--line:#dce6eb;--blue:#1d6fa5;--blue-d:#14507a;--green:#2a9d6f;--red:#c9473f;--amber:#d98e1c}\n*{box-sizing:border-box}\nbody{margin:0;background:var(--bg);color:var(--ink);font-family:'Cairo','Tajawal','Segoe UI',Tahoma,Arial,sans-serif;font-size:15px;line-height:1.7}\nheader{background:linear-gradient(135deg,#14507a,#1f8a8a);color:#fff;padding:18px 16px}\nheader h1{margin:0;font-size:21px}header p{margin:4px 0 0;opacity:.9;font-size:13.5px}\nmain{max-width:880px;margin:0 auto;padding:14px 12px 90px}\n.steps{display:flex;gap:6px;margin:12px 0;flex-wrap:wrap}\n.steps span{flex:1 1 100px;text-align:center;padding:7px 6px;border-radius:9px;background:#e6eef2;color:var(--mut);font-weight:700;font-size:13px}\n.steps span.on{background:var(--blue);color:#fff}.steps span.done{background:#d9f0e6;color:#1e7a55}\n.card{background:#fff;border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:12px;box-shadow:0 1px 3px rgba(20,60,80,.07)}\nlabel.f{display:block;font-weight:700;margin:10px 0 4px;font-size:14px}\ninput[type=text],textarea,input[type=search]{width:100%;border:1px solid #c8d6dd;border-radius:9px;padding:9px 11px;font:inherit;background:#fff}\ntextarea{min-height:130px}\n.chips{display:flex;gap:8px;flex-wrap:wrap}\n.chk{display:inline-flex;align-items:center;gap:7px;border:1px solid var(--line);border-radius:9px;padding:7px 12px;cursor:pointer;background:#fff}\n.chk input{width:18px;height:18px}\n.btn{border:1px solid var(--line);background:#fff;border-radius:10px;padding:10px 18px;font:inherit;font-weight:700;cursor:pointer}\n.btn.p{background:var(--blue);color:#fff;border-color:var(--blue)}.btn.g{background:var(--green);color:#fff;border-color:var(--green)}\n.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}\n.bar{height:9px;border-radius:9px;background:#e6eef2;overflow:hidden}.bar i{display:block;height:100%;background:var(--green)}\n.hint{background:#e5f1f8;color:var(--blue-d);border-radius:10px;padding:10px 14px;font-size:13.5px;margin-bottom:10px}\n.warn{background:#fdf1dc;color:#8a5a0a}\n.tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}\n.tabs button{border:0;background:#e6eef2;border-radius:9px;padding:8px 14px;font:inherit;font-weight:700;cursor:pointer;color:var(--mut)}\n.tabs button.on{background:var(--blue);color:#fff}\ndetails.st{background:#fff;border:1px solid var(--line);border-radius:11px;margin-bottom:8px}\ndetails.st[open]{border-color:var(--blue)}\ndetails.st summary{cursor:pointer;padding:11px 14px;display:flex;justify-content:space-between;align-items:center;gap:8px;font-weight:700;list-style:none}\ndetails.st summary::-webkit-details-marker{display:none}\n.badge{display:inline-block;border-radius:20px;padding:1px 10px;font-size:12.5px;font-weight:700;background:#eceff1;color:#59666e}\n.badge.ok{background:#d9f0e6;color:#1e7a55}.badge.n{background:#fbe9e7;color:var(--red)}\n.body{padding:4px 14px 14px;border-top:1px dashed var(--line)}\n.sub{margin-top:10px}.sub h4{margin:0 0 6px;font-size:14px}\n.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:6px}\n.grid label{display:flex;gap:8px;align-items:flex-start;padding:6px 9px;border:1px solid var(--line);border-radius:8px;cursor:pointer;font-size:14px;background:#fafcfd}\n.grid label:has(input:checked){background:#e3f5ec;border-color:var(--green)}\n.grid input{width:18px;height:18px;margin-top:3px;flex:none}\n.x{border:0;background:none;color:var(--red);cursor:pointer;font:inherit;font-size:13px}\n.foot{position:fixed;inset-inline:0;bottom:0;background:#fff;border-top:1px solid var(--line);padding:10px 12px;display:flex;gap:10px;justify-content:center;z-index:5}\n.mut{color:var(--mut)}.sm{font-size:13px}\n.toast{position:fixed;bottom:76px;left:50%;transform:translateX(-50%);background:#1a2b36;color:#fff;padding:9px 18px;border-radius:25px;z-index:9;font-weight:600}\n<\/style>\n<\/head>\n<body>\n<header><h1>استمارة رصد الصعوبات والتعثرات الدراسية<\/h1><p id=\"sub\"><\/p><\/header>\n<main>\n <div class=\"steps\" id=\"steps\"><\/div>\n <div id=\"main\"><\/div>\n<\/main>\n<div class=\"foot\" id=\"foot\"><\/div>\n<script>\n'use strict';\nconst CFG=__CFG__;\nconst LV={1:'الأول',2:'الثاني',3:'الثالث',4:'الرابع',5:'الخامس',6:'السادس'};\nconst KEY='muraja3a.survey.draft.v1';\nconst $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelectorAll(s)];\nconst esc=s=>String(s??'').replace(/[&<>\"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;',\"'\":'&#39;'}[c]));\nconst nrm=s=>String(s||'').replace(/[ً-ٰٟـ]/g,'').replace(/[أإآٱ]/g,'ا').replace(/ى/g,'ي').replace(/ة/g,'ه').replace(/\\s+/g,' ').trim().toLowerCase();\nconst uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);\nlet S=loadDraft()||{id:'sv'+uid(),teacher:'',school:'',year:CFG.year||'',levels:[],raw:{},students:[],step:1,lv:null,sent:false};\nfunction loadDraft(){try{const d=JSON.parse(localStorage.getItem(KEY));return d&&d.id?d:null}catch(e){return null}}\nfunction persist(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}\nfunction toast(m){const t=document.createElement('div');t.className='toast';t.textContent=m;document.body.appendChild(t);setTimeout(()=>t.remove(),2600)}\n$('#sub').textContent=(CFG.title||'')+(CFG.year?' — الموسم الدراسي '+CFG.year:'');\nconst STEPS=['1. بياناتك والمستويات','2. أسماء التلاميذ','3. رصد الصعوبات','4. الإرسال'];\n\nfunction render(){\n $('#steps').innerHTML=STEPS.map((t,i)=>`<span class=\"${S.step===i+1?'on':S.step>i+1?'done':''}\">${t}<\/span>`).join('');\n $('#main').innerHTML=[s1,s2,s3,s4][S.step-1]();\n foot();window.scrollTo(0,0);persist();\n}\nfunction foot(){\n const b=(id,t,c)=>`<button class=\"btn ${c||''}\" id=\"${id}\">${t}<\/button>`;\n $('#foot').innerHTML=(S.step>1?b('back','→ السابق'):'')+(S.step<4?b('next','التالي ←','p'):'');\n const bk=$('#back'),nx=$('#next');\n if(bk)bk.onclick=()=>{S.step--;render()};\n if(nx)nx.onclick=next;\n}\nfunction next(){\n if(S.step===1){\n  S.teacher=$('#teacher').value.trim();S.school=$('#school').value.trim();S.year=$('#year').value.trim();\n  S.levels=$$('input[name=lv]:checked').map(i=>+i.value);\n  if(!S.teacher)return toast('أدخل اسمك');if(!S.school)return toast('أدخل اسم المؤسسة');if(!S.levels.length)return toast('اختر مستوى واحداً على الأقل');\n  S.students=S.students.filter(s=>S.levels.includes(s.level));\n }else if(S.step===2){\n  const out=[];\n  for(const L of S.levels){\n   S.raw[L]=$('#raw'+L).value;\n   const seen=new Set();\n   S.raw[L].split(/\\r?\\n/).map(x=>x.replace(/^\\s*[\\d٠-٩]+\\s*[-–.)٫:]*\\s*/,'').trim()).filter(Boolean).forEach(n=>{\n    const k=nrm(n);if(seen.has(k))return;seen.add(k);\n    const old=S.students.find(s=>s.level===L&&nrm(s.name)===k);\n    out.push(old||{id:uid(),level:L,name:n,diffs:{},none:false,note:''});\n   });\n  }\n  if(!out.length)return toast('أدخل اسم تلميذ واحد على الأقل');\n  S.students=out;S.lv=S.levels[0];\n }\n S.step++;render();if(S.step===3)bind3();if(S.step===4)bind4();\n}\nfunction s1(){\n return `<div class=\"card\"><div class=\"hint\">هذه الاستمارة تعمل دون إنترنت. اختر المستويات التي تدرّسها، أدخل أسماء التلاميذ، ثم ضع علامة أمام الصعوبات التي يعاني منها كل تلميذ. في الأخير تحصل على ملف (أو رمز) ترسله إلى منسّق الدعم.<\/div>\n <label class=\"f\">اسمك الكامل *<\/label><input type=\"text\" id=\"teacher\" value=\"${esc(S.teacher)}\">\n <label class=\"f\">المؤسسة / المجموعة المدرسية *<\/label><input type=\"text\" id=\"school\" value=\"${esc(S.school)}\">\n <label class=\"f\">الموسم الدراسي<\/label><input type=\"text\" id=\"year\" value=\"${esc(S.year)}\">\n <label class=\"f\">المستويات التي تدرّسها *<\/label><div class=\"chips\">${(CFG.levels||[3,4,5,6]).map(l=>`<label class=\"chk\"><input type=\"checkbox\" name=\"lv\" value=\"${l}\" ${S.levels.includes(l)?'checked':''}>${LV[l]} ابتدائي<\/label>`).join('')}<\/div><\/div>`;\n}\nfunction s2(){\n return `<div class=\"hint\">اكتب أو ألصق أسماء تلاميذ كل مستوى، <b>اسماً في كل سطر<\/b> (يمكنك نسخها من Excel أو Word). تُحذف الأرقام في بداية الأسطر تلقائياً.<\/div>`+S.levels.map(L=>`<div class=\"card\"><b>${LV[L]} ابتدائي<\/b><textarea id=\"raw${L}\" placeholder=\"مثال:&#10;أمين الحسني&#10;سلمى بنعلي\">${esc(S.raw[L]||S.students.filter(s=>s.level===L).map(s=>s.name).join('\\n'))}<\/textarea><\/div>`).join('');\n}\nconst cnt=s=>Object.values(s.diffs).reduce((n,a)=>n+a.length,0);\nconst reviewed=s=>s.none||cnt(s)>0;\nfunction badge(s){return s.none?'<span class=\"badge ok\">لا صعوبات<\/span>':cnt(s)?`<span class=\"badge ok\">${cnt(s)} صعوبات<\/span>`:'<span class=\"badge n\">لم يُرصد بعد<\/span>'}\nfunction s3(){\n const L=S.lv||S.levels[0];\n const list=S.students.filter(s=>s.level===L);\n const done=S.students.filter(reviewed).length;\n return `<div class=\"card\"><div class=\"row\" style=\"justify-content:space-between\"><b>تمت مراجعة <span id=\"done\">${done}<\/span> من ${S.students.length} تلميذاً<\/b><\/div><div class=\"bar\" style=\"margin-top:6px\"><i id=\"pbar\" style=\"width:${S.students.length?done/S.students.length*100:0}%\"><\/i><\/div><\/div>\n <div class=\"tabs\" id=\"tabs\">${S.levels.map(l=>`<button data-l=\"${l}\" class=\"${l===L?'on':''}\">${LV[l]} (${S.students.filter(s=>s.level===l).length})<\/button>`).join('')}<\/div>\n <input type=\"search\" id=\"q\" placeholder=\"بحث عن تلميذ…\" style=\"margin-bottom:10px\">\n <div id=\"list\">${list.map(card).join('')}<\/div>\n <div class=\"card row\"><input type=\"text\" id=\"newn\" placeholder=\"إضافة تلميذ نسيته…\" style=\"flex:1\"><button class=\"btn\" id=\"addn\">إضافة<\/button><\/div>`;\n}\nfunction card(s){\n return `<details class=\"st\" data-id=\"${s.id}\" data-name=\"${esc(nrm(s.name))}\"><summary><span>${esc(s.name)}<\/span><span><span data-b>${badge(s)}<\/span> <button class=\"x\" data-rm=\"${s.id}\" title=\"حذف من اللائحة\">✕<\/button><\/span><\/summary><div class=\"body\">\n <label class=\"chk\" style=\"margin-top:8px\"><input type=\"checkbox\" data-none ${s.none?'checked':''}> لا توجد صعوبات ظاهرة لدى هذا التلميذ<\/label>\n ${CFG.subjects.map(sb=>`<div class=\"sub\"><h4 style=\"color:${sb.color}\">${esc(sb.name)}<\/h4><div class=\"grid\">${(CFG.diffs[sb.k]||[]).map((d,i)=>`<label><input type=\"checkbox\" data-k=\"${sb.k}\" data-i=\"${i}\" ${(s.diffs[sb.k]||[]).includes(d)?'checked':''}>${esc(d)}<\/label>`).join('')||'<span class=\"mut sm\">لا صعوبات معرّفة<\/span>'}<\/div><\/div>`).join('')}\n <label class=\"f\">صعوبات أخرى / ملاحظة (اختياري)<\/label><textarea data-note style=\"min-height:60px\">${esc(s.note)}<\/textarea><\/div><\/details>`;\n}\nfunction refreshProg(){const d=S.students.filter(reviewed).length;$('#done').textContent=d;$('#pbar').style.width=(S.students.length?d/S.students.length*100:0)+'%'}\nfunction bind3(){\n const main=$('#main');\n $('#tabs').onclick=e=>{const b=e.target.closest('button[data-l]');if(!b)return;S.lv=+b.dataset.l;render();bind3()};\n $('#q').oninput=e=>{const q=nrm(e.target.value);$$('#list details').forEach(d=>d.hidden=!!q&&!d.dataset.name.includes(q))};\n $('#addn').onclick=()=>{const n=$('#newn').value.trim();if(!n)return;if(S.students.some(s=>s.level===S.lv&&nrm(s.name)===nrm(n)))return toast('الاسم موجود');S.students.push({id:uid(),level:S.lv,name:n,diffs:{},none:false,note:''});persist();render();bind3()};\n $('#list').onclick=e=>{const r=e.target.closest('[data-rm]');if(r){e.preventDefault();if(confirm('حذف هذا التلميذ من اللائحة؟')){S.students=S.students.filter(s=>s.id!==r.dataset.rm);render();bind3()}}};\n $('#list').onchange=e=>{\n  const t=e.target,det=t.closest('details'),s=S.students.find(x=>x.id===det.dataset.id);if(!s)return;\n  if(t.hasAttribute('data-none')){s.none=t.checked;if(t.checked){s.diffs={};$$('input[data-k]',det).forEach(c=>c.checked=false)}}\n  else if(t.dataset.k){const k=t.dataset.k,d=CFG.diffs[k][+t.dataset.i];s.diffs[k]=s.diffs[k]||[];if(t.checked){if(!s.diffs[k].includes(d))s.diffs[k].push(d);s.none=false;$('[data-none]',det).checked=false}else s.diffs[k]=s.diffs[k].filter(x=>x!==d);if(!s.diffs[k].length)delete s.diffs[k]}\n  $('[data-b]',det).innerHTML=badge(s);refreshProg();persist();\n };\n $('#list').oninput=e=>{if(e.target.hasAttribute('data-note')){const s=S.students.find(x=>x.id===e.target.closest('details').dataset.id);if(s){s.note=e.target.value;persist()}}};\n}\nfunction payload(){\n return{type:'muraja3a-survey',v:1,id:S.id,created:new Date().toISOString(),teacher:S.teacher,school:S.school,year:S.year,levels:S.levels,\n  students:S.students.map(s=>({name:s.name,level:s.level,none:!!s.none,reviewed:reviewed(s),diffs:s.diffs,note:s.note||''}))};\n}\nconst code=()=>'MRJ1:'+btoa(unescape(encodeURIComponent(JSON.stringify(payload()))));\nfunction fname(){const t=(S.teacher+'-'+S.school).replace(/[^\\p{L}\\p{N}]+/gu,'_').slice(0,40);return 'rasd-'+t+'-'+new Date().toISOString().slice(0,10)+'.json'}\nfunction s4(){\n const n=S.students.length,d=S.students.filter(s=>cnt(s)>0).length,u=S.students.filter(s=>!reviewed(s)).length;\n return `<div class=\"card\"><b>ملخص<\/b><p style=\"margin:6px 0\">الأستاذ(ة): <b>${esc(S.teacher)}<\/b> — ${esc(S.school)}<br>عدد التلاميذ: <b>${n}<\/b> · لديهم صعوبات: <b>${d}<\/b> · بلا صعوبات: <b>${S.students.filter(s=>s.none).length}<\/b><\/p>\n ${u?`<div class=\"hint warn\">يوجد <b>${u}<\/b> تلاميذ لم يُرصد لهم شيء (لا علامة ولا «لا صعوبات»). يمكنك الرجوع لاستكمالهم، أو إرسال الاستمارة كما هي.<\/div>`:'<div class=\"hint\">اكتملت مراجعة جميع التلاميذ ✔<\/div>'}<\/div>\n <div class=\"card\"><b>إرسال النتائج<\/b><p class=\"mut sm\">اختر طريقة واحدة، ثم أرسل الملف أو الرمز إلى منسّق الدعم (واتساب، بريد إلكتروني…). لا تُرسَل البيانات إلى أي خادم من هذه الصفحة.<\/p>\n <div class=\"row\"><button class=\"btn g\" id=\"dl\">⬇ تنزيل ملف النتائج<\/button><button class=\"btn p\" id=\"share\">↗ مشاركة (واتساب…)<\/button><button class=\"btn\" id=\"copy\">⧉ نسخ الرمز<\/button><\/div>\n <label class=\"f\">الرمز النصي (يمكن لصقه في رسالة واتساب)<\/label><textarea id=\"code\" readonly style=\"min-height:70px;font-size:12px;direction:ltr\"><\/textarea><\/div>\n <div class=\"card\"><button class=\"btn\" id=\"reset\">بدء استمارة جديدة (يمسح هذه المسودة)<\/button><\/div>`;\n}\nfunction bind4(){\n $('#code').value=code();\n const file=()=>new File([JSON.stringify(payload(),null,1)],fname(),{type:'application/json'});\n $('#dl').onclick=()=>{const f=file(),a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=f.name;document.body.appendChild(a);a.click();a.remove();toast('تم تنزيل الملف — أرسله الآن')};\n $('#share').onclick=async()=>{try{const f=file();if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f],title:'استمارة رصد الصعوبات',text:'استمارة '+S.teacher})}else{toast('المشاركة غير مدعومة هنا: نزّل الملف أو انسخ الرمز')}}catch(e){}};\n $('#copy').onclick=()=>{const t=$('#code');t.select();try{navigator.clipboard.writeText(t.value).then(()=>toast('تم نسخ الرمز'),()=>{document.execCommand('copy');toast('تم نسخ الرمز')})}catch(e){document.execCommand('copy');toast('تم نسخ الرمز')}};\n $('#reset').onclick=()=>{if(confirm('سيتم مسح كل ما أدخلته. متأكد؟')){localStorage.removeItem(KEY);S={id:'sv'+uid(),teacher:'',school:'',year:CFG.year||'',levels:[],raw:{},students:[],step:1,lv:null};render()}};\n}\nrender();if(S.step===3)bind3();if(S.step===4)bind4();\n<\/script>\n<\/body>\n<\/html>\n";
+
+</script>
+<script>
+'use strict';
+/* ====================================================================
    app.js — الواجهة: الصفحات، المسارات، الأحداث، الإقلاع
    ==================================================================== */
-const ui={stuQ:'',stuLevel:'',stuSubj:'',stuStatus:'',stuSort:'name',tab:'info',trk:{sid:'',subject:'',bucket:'week',from:'',to:''},bank:{subj:'',kind:'diff'},sesSubj:'',sesQ:'',actSubj:'',absTab:'abs',absSid:'',rep:null,rp:{type:'class'},imp:null,sf:null,preStudent:null,preGroup:null};
+const ui={stuQ:'',stuLevel:'',stuSubj:'',stuStatus:'',stuSort:'name',tab:'info',trk:{sid:'',subject:'',bucket:'week',from:'',to:''},bank:{subj:'',kind:'diff'},sesSubj:'',sesQ:'',actSubj:'',absTab:'abs',absSid:'',rep:null,rp:{type:'class'},sv:{level:'',subject:'',teacher:''},imp:null,sf:null,preStudent:null,preGroup:null};
 function toast(m){const t=document.createElement('div');t.className='toast';t.textContent=m;document.body.appendChild(t);setTimeout(()=>t.remove(),2800)}
 let modalCb=null;
 function modal(title,body,onSave,saveLabel='حفظ'){
@@ -1305,8 +1456,8 @@ function removeDemo(){
 }
 
 /* ============ المسارات والرسم ============ */
-const NAV=[['dashboard','لوحة القيادة','home'],['students','المتعلمون','users'],['sessions','حصص الدعم','book'],['tracking','التتبع والتطور','trend'],['activities','الأنشطة العلاجية','layers'],['groups','مجموعات الدعم','users'],['insights','التحليل الذكي','star'],['absences','الغياب والملاحظات','bell'],['reports','التقارير','file'],['data','استيراد وتصدير','up'],['bank','الصعوبات والمهارات','target'],['settings','الإعدادات','set']];
-const ROUTES={dashboard:pageDashboard,students:pageStudents,student:pageProfile,session:pageSession,sessions:pageSessions,tracking:pageTracking,bank:pageBank,settings:pageSettings,report:pageReport,reports:pageReports,activities:pageActivities,groups:pageGroups,insights:pageInsights,absences:pageAbsences,data:pageData,help:pageHelp};
+const NAV=[['dashboard','لوحة القيادة','home'],['students','المتعلمون','users'],['sessions','حصص الدعم','book'],['tracking','التتبع والتطور','trend'],['activities','الأنشطة العلاجية','layers'],['groups','مجموعات الدعم','users'],['insights','التحليل الذكي','star'],['absences','الغياب والملاحظات','bell'],['surveys','استمارات الأساتذة','target'],['reports','التقارير','file'],['data','استيراد وتصدير','up'],['bank','الصعوبات والمهارات','target'],['settings','الإعدادات','set']];
+const ROUTES={dashboard:pageDashboard,students:pageStudents,student:pageProfile,session:pageSession,sessions:pageSessions,tracking:pageTracking,bank:pageBank,settings:pageSettings,report:pageReport,reports:pageReports,activities:pageActivities,groups:pageGroups,surveys:pageSurveys,insights:pageInsights,absences:pageAbsences,data:pageData,help:pageHelp};
 function render(){
  const h=location.hash.slice(1)||'dashboard';const i=h.indexOf('-');const p=i<0?h:h.slice(0,i),arg=i<0?'':h.slice(i+1);
  const f=ROUTES[p]||pageDashboard;
@@ -1325,7 +1476,8 @@ const PART={
  reports:()=>{$('#rpBody').innerHTML=buildReportHTML()},
  reportsAll:()=>render(),
  activitiesAll:()=>render(),
- absAll:()=>render()
+ absAll:()=>render(),
+ surveysAll:()=>render()
 };
 function openNav(){$('#side').classList.add('open');$('#ov').classList.add('open')}
 function closeNav(){$('#side').classList.remove('open');$('#ov').classList.remove('open')}
@@ -1410,7 +1562,7 @@ const ACT={
  seedDemo,rmDemo(){confirmBox('حذف كل السجلات الموسومة «تجريبي» فقط؟',removeDemo,'حذف التجريبي')},
  print(){window.print()}
 };
-Object.assign(ACT,REPORT_ACT);
+Object.assign(ACT,REPORT_ACT,SURVEY_ACT);
 function subjForm(k){
  const v=k?SUBJ[k]:{name:'',short:'',color:PALETTE[Object.keys(SUBJ).length%PALETTE.length],on:true};
  modal(k?'تعديل المادة':'مادة جديدة',`<div class="field"><label>الاسم الكامل *</label><input type="text" name="name" value="${esc(v.name)}" required></div><div class="fr2"><div class="field"><label>الاسم المختصر</label><input type="text" name="short" value="${esc(v.short)}"></div><div class="field"><label>اللون</label><input type="color" name="color" value="${v.color}" style="height:42px"></div></div><label class="chk"><input type="checkbox" name="on" ${v.on!==false?'checked':''}>مفعّلة</label>`,f=>{
@@ -1429,7 +1581,7 @@ const CHG={
  logoFile(el){const f=el.files[0];if(!f)return;if(f.size>600*1024){toast('الصورة كبيرة (الحد 600 ك.ب)');return}const r=new FileReader();r.onload=()=>{DB.settings.logo=r.result;save();render()};r.readAsDataURL(f)},
  importDB(el){const f=el.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{try{const o=JSON.parse(r.result);if(!Array.isArray(o.students)||!Array.isArray(o.sessions))throw 0;confirmBox(`استبدال كل البيانات الحالية بمحتوى النسخة المستوردة (${o.students.length} متعلماً، ${o.sessions.length} حصة)؟`,()=>{restoreJSON(r.result);toast('تمت استعادة البيانات');render()},'استعادة')}catch(e){toast('الملف غير صالح')}};r.readAsText(f);el.value=''}
 };
-Object.assign(CHG,REPORT_CHG);
+Object.assign(CHG,REPORT_CHG,SURVEY_CHG);
 document.addEventListener('click',e=>{const el=e.target.closest('[data-act]');if(!el)return;const f=ACT[el.dataset.act];if(f){if(el.tagName!=='INPUT')e.preventDefault();f(el,e)}});
 function onBind(e){
  const t=e.target;
