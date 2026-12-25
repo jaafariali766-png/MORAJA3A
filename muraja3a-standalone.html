@@ -170,6 +170,8 @@ input[type=month],input[type=color]{border:1px solid #c8d6dd;border-radius:9px;p
 .hbt i{display:block;height:100%;border-radius:6px}
 .hbv{text-align:left;direction:ltr;font-weight:600}
 @media(max-width:600px){.hb{grid-template-columns:1fr 1fr}.hbt{grid-column:1/3}}
+.btn.wa{background:#e8f7ee;border-color:#9bd9b4;color:#128c4a}
+.btn.wa:hover{background:#d3f0de}
 </style>
 </head>
 <body>
@@ -208,6 +210,7 @@ input[type=month],input[type=color]{border:1px solid #c8d6dd;border-radius:9px;p
 <symbol id="i-down" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></symbol>
 <symbol id="i-up" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12"/></symbol>
 <symbol id="i-warn" viewBox="0 0 24 24"><path d="M10.3 3.9L1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0zM12 9v4M12 17h.01"/></symbol>
+<symbol id="i-wa" viewBox="0 0 24 24"><path d="M21 11.5a8.4 8.4 0 0 1-12.4 7.4L3 20.5l1.7-5.3A8.4 8.4 0 1 1 21 11.5z"/><path d="M9 8.5c0 3.5 3 6.5 6.5 6.5l1.5-1.5-2-1-1 .8c-1-.4-2-1.4-2.4-2.4l.8-1-1-2z"/></symbol>
 <symbol id="i-target" viewBox="0 0 24 24"><path d="M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM12 18a6 6 0 1 0 0-12 6 6 0 0 0 0 12zM12 14a2 2 0 1 0 0-4 2 2 0 0 0 0 4z"/></symbol>
 <symbol id="i-star" viewBox="0 0 24 24"><path d="M12 2l3.1 6.3 6.9 1-5 4.9 1.2 6.8-6.2-3.3-6.2 3.3L8 14.2 3 9.3l6.9-1z"/></symbol>
 </svg>
@@ -1009,6 +1012,75 @@ const SURVEY_CHG={
 
 </script>
 <script>
+'use strict';
+/* parentmsg.js — إرسال ملخص عن المتعلم إلى ولي الأمر عبر واتساب (رسالة نصية يراجعها الأستاذ قبل الإرسال) */
+function waPhone(raw){
+ let d=String(raw||'').replace(/[٠-٩]/g,c=>'٠١٢٣٤٥٦٧٨٩'.indexOf(c)).replace(/[^\d]/g,'');
+ if(!d)return '';
+ if(d.startsWith('00'))d=d.slice(2);
+ else if(d.length===10&&d[0]==='0')d='212'+d.slice(1);
+ else if(d.length===9&&/^[567]/.test(d))d='212'+d;
+ return d.length>=9&&d.length<=15?d:'';
+}
+function parentMessage(s){
+ const x=studentStats(s),t=today(),L=[];
+ const pr=x.pr;
+ L.push('السلام عليكم ورحمة الله،');
+ L.push(`ولي أمر التلميذ(ة) *${s.name}* (${LEVELS[s.level]||''}${s.group?' — '+s.group:''}).`);
+ L.push(`هذه نبذة عن متابعة التلميذ(ة) في برنامج الدعم «مراجعة» إلى حدود ${fmt(t)}:`);
+ L.push('');
+ if(!x.sessions&&!resultsFor(s.id).length){
+  L.push('• لم تُسجَّل له بعدُ حصص أو تقييمات في الدعم، وسنوافيكم بالمستجدات لاحقاً.');
+ }else{
+  L.push(`• حصص الدعم المستفاد منها: ${x.sessions}`);
+  const subs=(s.subjects||[]).filter(k=>SUBJ[k]);
+  const lines=subs.map(k=>{
+   const p=progress(s.id,{subject:k});
+   const st=skillStates(s.id,k);
+   const n=st.acq.length+st.prog.length+st.none.length;
+   if(!n)return `   - ${SUBJ[k].name}: لا تقييمات بعد`;
+   const tr=p.status==='up'?'في تحسّن':p.status==='down'?'تراجع يحتاج متابعة':p.status==='flat'?'مستقر':'لا يكفي للحكم على التطور بعد';
+   return `   - ${SUBJ[k].name}: ${st.acq.length} مهارة مكتسبة من ${n} مقيَّمة (${tr})`;
+  });
+  if(lines.length){L.push('• المواد:');L.push(...lines)}
+  const od=x.od.map(r=>diffBy(r.diffId)).filter(Boolean).slice(0,4);
+  if(od.length){L.push('• أبرز الصعوبات الجارية معالجتها:');od.forEach(d=>L.push('   - '+d.name))}
+  const done=DB.sdiffs.filter(r=>r.sid===s.id&&r.status==='done').length;
+  if(done)L.push(`• صعوبات تم تجاوزها: ${done}`);
+ }
+ const ab=DB.absences.filter(a=>a.sid===s.id).length;
+ if(ab)L.push(`• عدد مرات الغياب المسجلة: ${ab}`);
+ if((s.reco||'').trim()){L.push('');L.push('توصية: '+s.reco.trim())}
+ L.push('');
+ L.push('نرجو منكم مواكبته وتشجيعه على الانتظام في حصص الدعم، ومرحباً بكم للتواصل معنا في أي وقت.');
+ L.push('الأستاذ(ة) المكلف(ة) بالدعم');
+ return L.join('\n');
+}
+function openParentMsg(id){
+ const s=stu(id);if(!s)return;
+ const msg=parentMessage(s);
+ modal('إرسال ملخص إلى ولي الأمر',`
+ <div class="hint mb">تُرسَل الرسالة عبر تطبيق واتساب بعد ضغطك على الزر، ولا تغادر أي بيانات جهازك قبل ذلك. راجع النص وعدّله إن شئت.</div>
+ <div class="fr2"><div class="field"><label>اسم ولي الأمر (اختياري)</label><input type="text" name="pname" value="${esc(s.parentName||'')}"></div>
+ <div class="field"><label>رقم هاتف ولي الأمر</label><input type="tel" name="phone" dir="ltr" placeholder="06XXXXXXXX" value="${esc(s.parentPhone||'')}"></div></div>
+ <div class="field"><label>نص الرسالة</label><textarea name="msg" id="pmMsg" style="min-height:260px">${esc(msg)}</textarea></div>
+ <div class="row"><button type="button" class="btn sm" data-act="copyParentMsg">نسخ النص</button></div>`,f=>{
+  const fd=new FormData(f),raw=(fd.get('phone')||'').trim(),text=(fd.get('msg')||'').trim();
+  if(!text){toast('نص الرسالة فارغ');return false}
+  const num=waPhone(raw);
+  if(raw&&!num){toast('رقم الهاتف غير صالح، تحقق منه أو اتركه فارغاً لاختيار جهة الاتصال داخل واتساب');return false}
+  s.parentPhone=raw;s.parentName=(fd.get('pname')||'').trim();save();
+  window.open(`https://wa.me/${num}?text=${encodeURIComponent(text)}`,'_blank','noopener');
+  toast(num?'فُتح واتساب للإرسال':'فُتح واتساب: اختر جهة الاتصال');return true
+ },'فتح واتساب');
+}
+const PARENT_ACT={
+ parentMsg(el){openParentMsg(el.dataset.id)},
+ copyParentMsg(){const t=$('#pmMsg');t.select();try{navigator.clipboard.writeText(t.value).then(()=>toast('تم نسخ النص'),()=>{document.execCommand('copy');toast('تم نسخ النص')})}catch(e){document.execCommand('copy');toast('تم نسخ النص')}}
+};
+
+</script>
+<script>
 /* مولَّد من survey-template.html */
 const SURVEY_TPL="<!DOCTYPE html>\n<html lang=\"ar\" dir=\"rtl\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\n<title>استمارة رصد الصعوبات والتعثرات الدراسية<\/title>\n<style>\n:root{--bg:#f3f8fa;--ink:#1a2b36;--mut:#5b6e7a;--line:#dce6eb;--blue:#1d6fa5;--blue-d:#14507a;--green:#2a9d6f;--red:#c9473f;--amber:#d98e1c}\n*{box-sizing:border-box}\nbody{margin:0;background:var(--bg);color:var(--ink);font-family:'Cairo','Tajawal','Segoe UI',Tahoma,Arial,sans-serif;font-size:15px;line-height:1.7}\nheader{background:linear-gradient(135deg,#14507a,#1f8a8a);color:#fff;padding:18px 16px}\nheader h1{margin:0;font-size:21px}header p{margin:4px 0 0;opacity:.9;font-size:13.5px}\nmain{max-width:880px;margin:0 auto;padding:14px 12px 90px}\n.steps{display:flex;gap:6px;margin:12px 0;flex-wrap:wrap}\n.steps span{flex:1 1 100px;text-align:center;padding:7px 6px;border-radius:9px;background:#e6eef2;color:var(--mut);font-weight:700;font-size:13px}\n.steps span.on{background:var(--blue);color:#fff}.steps span.done{background:#d9f0e6;color:#1e7a55}\n.card{background:#fff;border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:12px;box-shadow:0 1px 3px rgba(20,60,80,.07)}\nlabel.f{display:block;font-weight:700;margin:10px 0 4px;font-size:14px}\ninput[type=text],textarea,input[type=search]{width:100%;border:1px solid #c8d6dd;border-radius:9px;padding:9px 11px;font:inherit;background:#fff}\ntextarea{min-height:130px}\n.chips{display:flex;gap:8px;flex-wrap:wrap}\n.chk{display:inline-flex;align-items:center;gap:7px;border:1px solid var(--line);border-radius:9px;padding:7px 12px;cursor:pointer;background:#fff}\n.chk input{width:18px;height:18px}\n.btn{border:1px solid var(--line);background:#fff;border-radius:10px;padding:10px 18px;font:inherit;font-weight:700;cursor:pointer}\n.btn.p{background:var(--blue);color:#fff;border-color:var(--blue)}.btn.g{background:var(--green);color:#fff;border-color:var(--green)}\n.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}\n.bar{height:9px;border-radius:9px;background:#e6eef2;overflow:hidden}.bar i{display:block;height:100%;background:var(--green)}\n.hint{background:#e5f1f8;color:var(--blue-d);border-radius:10px;padding:10px 14px;font-size:13.5px;margin-bottom:10px}\n.warn{background:#fdf1dc;color:#8a5a0a}\n.tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}\n.tabs button{border:0;background:#e6eef2;border-radius:9px;padding:8px 14px;font:inherit;font-weight:700;cursor:pointer;color:var(--mut)}\n.tabs button.on{background:var(--blue);color:#fff}\ndetails.st{background:#fff;border:1px solid var(--line);border-radius:11px;margin-bottom:8px}\ndetails.st[open]{border-color:var(--blue)}\ndetails.st summary{cursor:pointer;padding:11px 14px;display:flex;justify-content:space-between;align-items:center;gap:8px;font-weight:700;list-style:none}\ndetails.st summary::-webkit-details-marker{display:none}\n.badge{display:inline-block;border-radius:20px;padding:1px 10px;font-size:12.5px;font-weight:700;background:#eceff1;color:#59666e}\n.badge.ok{background:#d9f0e6;color:#1e7a55}.badge.n{background:#fbe9e7;color:var(--red)}\n.body{padding:4px 14px 14px;border-top:1px dashed var(--line)}\n.sub{margin-top:10px}.sub h4{margin:0 0 6px;font-size:14px}\n.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:6px}\n.grid label{display:flex;gap:8px;align-items:flex-start;padding:6px 9px;border:1px solid var(--line);border-radius:8px;cursor:pointer;font-size:14px;background:#fafcfd}\n.grid label:has(input:checked){background:#e3f5ec;border-color:var(--green)}\n.grid input{width:18px;height:18px;margin-top:3px;flex:none}\n.x{border:0;background:none;color:var(--red);cursor:pointer;font:inherit;font-size:13px}\n.foot{position:fixed;inset-inline:0;bottom:0;background:#fff;border-top:1px solid var(--line);padding:10px 12px;display:flex;gap:10px;justify-content:center;z-index:5}\n.mut{color:var(--mut)}.sm{font-size:13px}\n.toast{position:fixed;bottom:76px;left:50%;transform:translateX(-50%);background:#1a2b36;color:#fff;padding:9px 18px;border-radius:25px;z-index:9;font-weight:600}\n<\/style>\n<\/head>\n<body>\n<header><h1>استمارة رصد الصعوبات والتعثرات الدراسية<\/h1><p id=\"sub\"><\/p><\/header>\n<main>\n <div class=\"steps\" id=\"steps\"><\/div>\n <div id=\"main\"><\/div>\n<\/main>\n<div class=\"foot\" id=\"foot\"><\/div>\n<script>\n'use strict';\nconst CFG=__CFG__;\nconst LV={1:'الأول',2:'الثاني',3:'الثالث',4:'الرابع',5:'الخامس',6:'السادس'};\nconst KEY='muraja3a.survey.draft.v1';\nconst $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelectorAll(s)];\nconst esc=s=>String(s??'').replace(/[&<>\"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;',\"'\":'&#39;'}[c]));\nconst nrm=s=>String(s||'').replace(/[ً-ٰٟـ]/g,'').replace(/[أإآٱ]/g,'ا').replace(/ى/g,'ي').replace(/ة/g,'ه').replace(/\\s+/g,' ').trim().toLowerCase();\nconst uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);\nlet S=loadDraft()||{id:'sv'+uid(),teacher:'',school:'',year:CFG.year||'',levels:[],raw:{},students:[],step:1,lv:null,sent:false};\nfunction loadDraft(){try{const d=JSON.parse(localStorage.getItem(KEY));return d&&d.id?d:null}catch(e){return null}}\nfunction persist(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}\nfunction toast(m){const t=document.createElement('div');t.className='toast';t.textContent=m;document.body.appendChild(t);setTimeout(()=>t.remove(),2600)}\n$('#sub').textContent=(CFG.title||'')+(CFG.year?' — الموسم الدراسي '+CFG.year:'');\nconst STEPS=['1. بياناتك والمستويات','2. أسماء التلاميذ','3. رصد الصعوبات','4. الإرسال'];\n\nfunction render(){\n $('#steps').innerHTML=STEPS.map((t,i)=>`<span class=\"${S.step===i+1?'on':S.step>i+1?'done':''}\">${t}<\/span>`).join('');\n $('#main').innerHTML=[s1,s2,s3,s4][S.step-1]();\n foot();window.scrollTo(0,0);persist();\n}\nfunction foot(){\n const b=(id,t,c)=>`<button class=\"btn ${c||''}\" id=\"${id}\">${t}<\/button>`;\n $('#foot').innerHTML=(S.step>1?b('back','→ السابق'):'')+(S.step<4?b('next','التالي ←','p'):'');\n const bk=$('#back'),nx=$('#next');\n if(bk)bk.onclick=()=>{S.step--;render()};\n if(nx)nx.onclick=next;\n}\nfunction next(){\n if(S.step===1){\n  S.teacher=$('#teacher').value.trim();S.school=$('#school').value.trim();S.year=$('#year').value.trim();\n  S.levels=$$('input[name=lv]:checked').map(i=>+i.value);\n  if(!S.teacher)return toast('أدخل اسمك');if(!S.school)return toast('أدخل اسم المؤسسة');if(!S.levels.length)return toast('اختر مستوى واحداً على الأقل');\n  S.students=S.students.filter(s=>S.levels.includes(s.level));\n }else if(S.step===2){\n  const out=[];\n  for(const L of S.levels){\n   S.raw[L]=$('#raw'+L).value;\n   const seen=new Set();\n   S.raw[L].split(/\\r?\\n/).map(x=>x.replace(/^\\s*[\\d٠-٩]+\\s*[-–.)٫:]*\\s*/,'').trim()).filter(Boolean).forEach(n=>{\n    const k=nrm(n);if(seen.has(k))return;seen.add(k);\n    const old=S.students.find(s=>s.level===L&&nrm(s.name)===k);\n    out.push(old||{id:uid(),level:L,name:n,diffs:{},none:false,note:''});\n   });\n  }\n  if(!out.length)return toast('أدخل اسم تلميذ واحد على الأقل');\n  S.students=out;S.lv=S.levels[0];\n }\n S.step++;render();if(S.step===3)bind3();if(S.step===4)bind4();\n}\nfunction s1(){\n return `<div class=\"card\"><div class=\"hint\">هذه الاستمارة تعمل دون إنترنت. اختر المستويات التي تدرّسها، أدخل أسماء التلاميذ، ثم ضع علامة أمام الصعوبات التي يعاني منها كل تلميذ. في الأخير تحصل على ملف (أو رمز) ترسله إلى منسّق الدعم.<\/div>\n <label class=\"f\">اسمك الكامل *<\/label><input type=\"text\" id=\"teacher\" value=\"${esc(S.teacher)}\">\n <label class=\"f\">المؤسسة / المجموعة المدرسية *<\/label><input type=\"text\" id=\"school\" value=\"${esc(S.school)}\">\n <label class=\"f\">الموسم الدراسي<\/label><input type=\"text\" id=\"year\" value=\"${esc(S.year)}\">\n <label class=\"f\">المستويات التي تدرّسها *<\/label><div class=\"chips\">${(CFG.levels||[3,4,5,6]).map(l=>`<label class=\"chk\"><input type=\"checkbox\" name=\"lv\" value=\"${l}\" ${S.levels.includes(l)?'checked':''}>${LV[l]} ابتدائي<\/label>`).join('')}<\/div><\/div>`;\n}\nfunction s2(){\n return `<div class=\"hint\">اكتب أو ألصق أسماء تلاميذ كل مستوى، <b>اسماً في كل سطر<\/b> (يمكنك نسخها من Excel أو Word). تُحذف الأرقام في بداية الأسطر تلقائياً.<\/div>`+S.levels.map(L=>`<div class=\"card\"><b>${LV[L]} ابتدائي<\/b><textarea id=\"raw${L}\" placeholder=\"مثال:&#10;أمين الحسني&#10;سلمى بنعلي\">${esc(S.raw[L]||S.students.filter(s=>s.level===L).map(s=>s.name).join('\\n'))}<\/textarea><\/div>`).join('');\n}\nconst cnt=s=>Object.values(s.diffs).reduce((n,a)=>n+a.length,0);\nconst reviewed=s=>s.none||cnt(s)>0;\nfunction badge(s){return s.none?'<span class=\"badge ok\">لا صعوبات<\/span>':cnt(s)?`<span class=\"badge ok\">${cnt(s)} صعوبات<\/span>`:'<span class=\"badge n\">لم يُرصد بعد<\/span>'}\nfunction s3(){\n const L=S.lv||S.levels[0];\n const list=S.students.filter(s=>s.level===L);\n const done=S.students.filter(reviewed).length;\n return `<div class=\"card\"><div class=\"row\" style=\"justify-content:space-between\"><b>تمت مراجعة <span id=\"done\">${done}<\/span> من ${S.students.length} تلميذاً<\/b><\/div><div class=\"bar\" style=\"margin-top:6px\"><i id=\"pbar\" style=\"width:${S.students.length?done/S.students.length*100:0}%\"><\/i><\/div><\/div>\n <div class=\"tabs\" id=\"tabs\">${S.levels.map(l=>`<button data-l=\"${l}\" class=\"${l===L?'on':''}\">${LV[l]} (${S.students.filter(s=>s.level===l).length})<\/button>`).join('')}<\/div>\n <input type=\"search\" id=\"q\" placeholder=\"بحث عن تلميذ…\" style=\"margin-bottom:10px\">\n <div id=\"list\">${list.map(card).join('')}<\/div>\n <div class=\"card row\"><input type=\"text\" id=\"newn\" placeholder=\"إضافة تلميذ نسيته…\" style=\"flex:1\"><button class=\"btn\" id=\"addn\">إضافة<\/button><\/div>`;\n}\nfunction card(s){\n return `<details class=\"st\" data-id=\"${s.id}\" data-name=\"${esc(nrm(s.name))}\"><summary><span>${esc(s.name)}<\/span><span><span data-b>${badge(s)}<\/span> <button class=\"x\" data-rm=\"${s.id}\" title=\"حذف من اللائحة\">✕<\/button><\/span><\/summary><div class=\"body\">\n <label class=\"chk\" style=\"margin-top:8px\"><input type=\"checkbox\" data-none ${s.none?'checked':''}> لا توجد صعوبات ظاهرة لدى هذا التلميذ<\/label>\n ${CFG.subjects.map(sb=>`<div class=\"sub\"><h4 style=\"color:${sb.color}\">${esc(sb.name)}<\/h4><div class=\"grid\">${(CFG.diffs[sb.k]||[]).map((d,i)=>`<label><input type=\"checkbox\" data-k=\"${sb.k}\" data-i=\"${i}\" ${(s.diffs[sb.k]||[]).includes(d)?'checked':''}>${esc(d)}<\/label>`).join('')||'<span class=\"mut sm\">لا صعوبات معرّفة<\/span>'}<\/div><\/div>`).join('')}\n <label class=\"f\">صعوبات أخرى / ملاحظة (اختياري)<\/label><textarea data-note style=\"min-height:60px\">${esc(s.note)}<\/textarea><\/div><\/details>`;\n}\nfunction refreshProg(){const d=S.students.filter(reviewed).length;$('#done').textContent=d;$('#pbar').style.width=(S.students.length?d/S.students.length*100:0)+'%'}\nfunction bind3(){\n const main=$('#main');\n $('#tabs').onclick=e=>{const b=e.target.closest('button[data-l]');if(!b)return;S.lv=+b.dataset.l;render();bind3()};\n $('#q').oninput=e=>{const q=nrm(e.target.value);$$('#list details').forEach(d=>d.hidden=!!q&&!d.dataset.name.includes(q))};\n $('#addn').onclick=()=>{const n=$('#newn').value.trim();if(!n)return;if(S.students.some(s=>s.level===S.lv&&nrm(s.name)===nrm(n)))return toast('الاسم موجود');S.students.push({id:uid(),level:S.lv,name:n,diffs:{},none:false,note:''});persist();render();bind3()};\n $('#list').onclick=e=>{const r=e.target.closest('[data-rm]');if(r){e.preventDefault();if(confirm('حذف هذا التلميذ من اللائحة؟')){S.students=S.students.filter(s=>s.id!==r.dataset.rm);render();bind3()}}};\n $('#list').onchange=e=>{\n  const t=e.target,det=t.closest('details'),s=S.students.find(x=>x.id===det.dataset.id);if(!s)return;\n  if(t.hasAttribute('data-none')){s.none=t.checked;if(t.checked){s.diffs={};$$('input[data-k]',det).forEach(c=>c.checked=false)}}\n  else if(t.dataset.k){const k=t.dataset.k,d=CFG.diffs[k][+t.dataset.i];s.diffs[k]=s.diffs[k]||[];if(t.checked){if(!s.diffs[k].includes(d))s.diffs[k].push(d);s.none=false;$('[data-none]',det).checked=false}else s.diffs[k]=s.diffs[k].filter(x=>x!==d);if(!s.diffs[k].length)delete s.diffs[k]}\n  $('[data-b]',det).innerHTML=badge(s);refreshProg();persist();\n };\n $('#list').oninput=e=>{if(e.target.hasAttribute('data-note')){const s=S.students.find(x=>x.id===e.target.closest('details').dataset.id);if(s){s.note=e.target.value;persist()}}};\n}\nfunction payload(){\n return{type:'muraja3a-survey',v:1,id:S.id,created:new Date().toISOString(),teacher:S.teacher,school:S.school,year:S.year,levels:S.levels,\n  students:S.students.map(s=>({name:s.name,level:s.level,none:!!s.none,reviewed:reviewed(s),diffs:s.diffs,note:s.note||''}))};\n}\nconst code=()=>'MRJ1:'+btoa(unescape(encodeURIComponent(JSON.stringify(payload()))));\nfunction fname(){const t=(S.teacher+'-'+S.school).replace(/[^\\p{L}\\p{N}]+/gu,'_').slice(0,40);return 'rasd-'+t+'-'+new Date().toISOString().slice(0,10)+'.json'}\nfunction s4(){\n const n=S.students.length,d=S.students.filter(s=>cnt(s)>0).length,u=S.students.filter(s=>!reviewed(s)).length;\n return `<div class=\"card\"><b>ملخص<\/b><p style=\"margin:6px 0\">الأستاذ(ة): <b>${esc(S.teacher)}<\/b> — ${esc(S.school)}<br>عدد التلاميذ: <b>${n}<\/b> · لديهم صعوبات: <b>${d}<\/b> · بلا صعوبات: <b>${S.students.filter(s=>s.none).length}<\/b><\/p>\n ${u?`<div class=\"hint warn\">يوجد <b>${u}<\/b> تلاميذ لم يُرصد لهم شيء (لا علامة ولا «لا صعوبات»). يمكنك الرجوع لاستكمالهم، أو إرسال الاستمارة كما هي.<\/div>`:'<div class=\"hint\">اكتملت مراجعة جميع التلاميذ ✔<\/div>'}<\/div>\n <div class=\"card\"><b>إرسال النتائج<\/b><p class=\"mut sm\">اختر طريقة واحدة، ثم أرسل الملف أو الرمز إلى منسّق الدعم (واتساب، بريد إلكتروني…). لا تُرسَل البيانات إلى أي خادم من هذه الصفحة.<\/p>\n <div class=\"row\"><button class=\"btn g\" id=\"dl\">⬇ تنزيل ملف النتائج<\/button><button class=\"btn p\" id=\"share\">↗ مشاركة (واتساب…)<\/button><button class=\"btn\" id=\"copy\">⧉ نسخ الرمز<\/button><\/div>\n <label class=\"f\">الرمز النصي (يمكن لصقه في رسالة واتساب)<\/label><textarea id=\"code\" readonly style=\"min-height:70px;font-size:12px;direction:ltr\"><\/textarea><\/div>\n <div class=\"card\"><button class=\"btn\" id=\"reset\">بدء استمارة جديدة (يمسح هذه المسودة)<\/button><\/div>`;\n}\nfunction bind4(){\n $('#code').value=code();\n const file=()=>new File([JSON.stringify(payload(),null,1)],fname(),{type:'application/json'});\n $('#dl').onclick=()=>{const f=file(),a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=f.name;document.body.appendChild(a);a.click();a.remove();toast('تم تنزيل الملف — أرسله الآن')};\n $('#share').onclick=async()=>{try{const f=file();if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f],title:'استمارة رصد الصعوبات',text:'استمارة '+S.teacher})}else{toast('المشاركة غير مدعومة هنا: نزّل الملف أو انسخ الرمز')}}catch(e){}};\n $('#copy').onclick=()=>{const t=$('#code');t.select();try{navigator.clipboard.writeText(t.value).then(()=>toast('تم نسخ الرمز'),()=>{document.execCommand('copy');toast('تم نسخ الرمز')})}catch(e){document.execCommand('copy');toast('تم نسخ الرمز')}};\n $('#reset').onclick=()=>{if(confirm('سيتم مسح كل ما أدخلته. متأكد؟')){localStorage.removeItem(KEY);S={id:'sv'+uid(),teacher:'',school:'',year:CFG.year||'',levels:[],raw:{},students:[],step:1,lv:null};render()}};\n}\nrender();if(S.step===3)bind3();if(S.step===4)bind4();\n<\/script>\n<\/body>\n<\/html>\n";
 
@@ -1113,7 +1185,7 @@ function studentRows(){
   <td>${x.s.subjects.map(subjBadge).join(' ')||'—'}</td>
   <td>${x.level?`<span style="color:${sColor(x.level)};font-weight:800">${n1(x.level)}</span><span class="mut sm"> / 4</span>`:'—'}</td>
   <td>${pBadge(x.pr.status)}${x.struggle?' <span class="badge b-down" title="لديه صعوبات غير متجاوزة">صعوبات</span>':''}</td><td>${x.sessions}</td>
-  <td><div class="row" style="flex-wrap:nowrap"><a class="btn sm" href="#student-${x.s.id}">${ico('user')}عرض الملف</a><a class="btn sm primary" href="#report-${x.s.id}">${ico('file')}عرض التقرير</a><button class="btn sm" data-act="editStudent" data-id="${x.s.id}" title="تعديل">${ico('edit')}</button><button class="btn sm danger" data-act="delStudent" data-id="${x.s.id}" title="حذف">${ico('trash')}</button></div></td></tr>`).join('')}</table></div>`;
+  <td><div class="row" style="flex-wrap:nowrap"><a class="btn sm" href="#student-${x.s.id}">${ico('user')}عرض الملف</a><a class="btn sm primary" href="#report-${x.s.id}">${ico('file')}عرض التقرير</a><button class="btn sm wa" data-act="parentMsg" data-id="${x.s.id}" title="إرسال ملخص إلى ولي الأمر عبر واتساب">${ico('wa')}</button><button class="btn sm" data-act="editStudent" data-id="${x.s.id}" title="تعديل">${ico('edit')}</button><button class="btn sm danger" data-act="delStudent" data-id="${x.s.id}" title="حذف">${ico('trash')}</button></div></td></tr>`).join('')}</table></div>`;
 }
 function studentForm(id){
  const s=id?stu(id):{name:'',level:lvList()[1]||4,group:'',joinDate:today(),subjects:[],info:'',diag:{},notes:''};
@@ -1123,6 +1195,7 @@ function studentForm(id){
  <div class="field"><label>القسم أو المجموعة</label><input type="text" name="group" value="${esc(s.group)}"></div>
  <div class="field"><label>تاريخ الالتحاق بالدعم</label><input type="date" name="joinDate" value="${s.joinDate}"></div></div>
  <div class="field"><label>المواد التي يستفيد فيها من الدعم</label><div class="chips">${SK.map(k=>`<label class="chk"><input type="checkbox" name="subjects" value="${k}" ${s.subjects.includes(k)?'checked':''}>${esc(SUBJ[k].name)}</label>`).join('')}</div></div>
+ <div class="fr2"><div class="field"><label>اسم ولي الأمر</label><input type="text" name="pname" value="${esc(s.parentName||'')}"></div><div class="field"><label>هاتف ولي الأمر (واتساب)</label><input type="tel" name="pphone" dir="ltr" placeholder="06XXXXXXXX" value="${esc(s.parentPhone||'')}"></div></div>
  <div class="field"><label>معلومات تربوية أولية</label><textarea name="info">${esc(s.info)}</textarea></div>
  ${SK.map(k=>`<div class="field"><label>التشخيص الأولي — ${esc(SUBJ[k].name)}</label><textarea name="d_${k}">${esc((s.diag||{})[k]||'')}</textarea></div>`).join('')}
  <div class="field"><label>ملاحظات الأستاذ</label><textarea name="notes">${esc(s.notes||'')}</textarea></div>`,f=>{
@@ -1131,7 +1204,7 @@ function studentForm(id){
   const dup=DB.students.find(x=>x.id!==id&&nrm(x.name)===nrm(name));
   if(dup&&!f.dataset.okdup){f.dataset.okdup='1';toast('تنبيه: يوجد متعلم بنفس الاسم. اضغط «حفظ» مرة أخرى للتأكيد');return false}
   const diag={};SK.forEach(k=>diag[k]=fd.get('d_'+k)||'');
-  const o={name,level:+fd.get('level'),group:fd.get('group').trim(),joinDate:fd.get('joinDate')||today(),subjects:fd.getAll('subjects'),info:fd.get('info'),notes:fd.get('notes'),diag:Object.assign({},id?stu(id).diag:{},diag)};
+  const o={name,level:+fd.get('level'),group:fd.get('group').trim(),joinDate:fd.get('joinDate')||today(),subjects:fd.getAll('subjects'),info:fd.get('info'),notes:fd.get('notes'),parentName:(fd.get('pname')||'').trim(),parentPhone:(fd.get('pphone')||'').trim(),diag:Object.assign({},id?stu(id).diag:{},diag)};
   if(id)Object.assign(stu(id),o);else DB.students.push({id:uid(),reco:'',...o});
   save();toast('تم الحفظ');render();return true});
 }
@@ -1157,7 +1230,7 @@ function pageProfile(id){
  else if(ui.tab==='abs')body=profAbs(s);
  else{ui.trk.sid=id;body=`<div class="card" id="trkCard">${trkControls(false)}<div id="trkBody">${trackingBlock(id,ui.trk)}</div></div>`}
  return `<div class="ph"><div><a href="#students" class="mut sm">→ المتعلمون</a><h1>${esc(s.name)}</h1><p>${lvl(s.level)}${s.group?' · '+esc(s.group):''} · ملتحق منذ ${fmt(s.joinDate)}</p><div class="row" style="margin-top:6px">${s.subjects.map(subjBadge).join('')}${pBadge(x.pr.status)}${x.pr.idx!=null?`<span class="badge b-gen">مؤشر التطور ${sgp(x.pr.idx)}</span>`:''}</div></div>
- <div class="row"><button class="btn green" data-act="sessionFor" data-id="${id}">${ico('plus')}حصة لهذا المتعلم</button><a class="btn primary" href="#report-${id}">${ico('file')}عرض التقرير</a><button class="btn" data-act="editStudent" data-id="${id}">${ico('edit')}تعديل</button></div></div>
+ <div class="row"><button class="btn green" data-act="sessionFor" data-id="${id}">${ico('plus')}حصة لهذا المتعلم</button><a class="btn primary" href="#report-${id}">${ico('file')}عرض التقرير</a><button class="btn wa" data-act="parentMsg" data-id="${id}" title="إرسال ملخص إلى ولي الأمر عبر واتساب">${ico('wa')}إرسال إلى ولي الأمر</button><button class="btn" data-act="editStudent" data-id="${id}">${ico('edit')}تعديل</button></div></div>
  <div class="tabs">${Object.entries(tabs).map(([k,v])=>`<button class="${ui.tab===k?'on':''}" data-act="tab" data-v="${k}">${v}</button>`).join('')}</div>${body}`;
 }
 function profInfo(s){
@@ -1562,7 +1635,7 @@ const ACT={
  seedDemo,rmDemo(){confirmBox('حذف كل السجلات الموسومة «تجريبي» فقط؟',removeDemo,'حذف التجريبي')},
  print(){window.print()}
 };
-Object.assign(ACT,REPORT_ACT,SURVEY_ACT);
+Object.assign(ACT,REPORT_ACT,SURVEY_ACT,PARENT_ACT);
 function subjForm(k){
  const v=k?SUBJ[k]:{name:'',short:'',color:PALETTE[Object.keys(SUBJ).length%PALETTE.length],on:true};
  modal(k?'تعديل المادة':'مادة جديدة',`<div class="field"><label>الاسم الكامل *</label><input type="text" name="name" value="${esc(v.name)}" required></div><div class="fr2"><div class="field"><label>الاسم المختصر</label><input type="text" name="short" value="${esc(v.short)}"></div><div class="field"><label>اللون</label><input type="color" name="color" value="${v.color}" style="height:42px"></div></div><label class="chk"><input type="checkbox" name="on" ${v.on!==false?'checked':''}>مفعّلة</label>`,f=>{

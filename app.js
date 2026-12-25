@@ -97,7 +97,7 @@ function studentRows(){
   <td>${x.s.subjects.map(subjBadge).join(' ')||'—'}</td>
   <td>${x.level?`<span style="color:${sColor(x.level)};font-weight:800">${n1(x.level)}</span><span class="mut sm"> / 4</span>`:'—'}</td>
   <td>${pBadge(x.pr.status)}${x.struggle?' <span class="badge b-down" title="لديه صعوبات غير متجاوزة">صعوبات</span>':''}</td><td>${x.sessions}</td>
-  <td><div class="row" style="flex-wrap:nowrap"><a class="btn sm" href="#student-${x.s.id}">${ico('user')}عرض الملف</a><a class="btn sm primary" href="#report-${x.s.id}">${ico('file')}عرض التقرير</a><button class="btn sm" data-act="editStudent" data-id="${x.s.id}" title="تعديل">${ico('edit')}</button><button class="btn sm danger" data-act="delStudent" data-id="${x.s.id}" title="حذف">${ico('trash')}</button></div></td></tr>`).join('')}</table></div>`;
+  <td><div class="row" style="flex-wrap:nowrap"><a class="btn sm" href="#student-${x.s.id}">${ico('user')}عرض الملف</a><a class="btn sm primary" href="#report-${x.s.id}">${ico('file')}عرض التقرير</a><button class="btn sm wa" data-act="parentMsg" data-id="${x.s.id}" title="إرسال ملخص إلى ولي الأمر عبر واتساب">${ico('wa')}</button><button class="btn sm" data-act="editStudent" data-id="${x.s.id}" title="تعديل">${ico('edit')}</button><button class="btn sm danger" data-act="delStudent" data-id="${x.s.id}" title="حذف">${ico('trash')}</button></div></td></tr>`).join('')}</table></div>`;
 }
 function studentForm(id){
  const s=id?stu(id):{name:'',level:lvList()[1]||4,group:'',joinDate:today(),subjects:[],info:'',diag:{},notes:''};
@@ -107,6 +107,7 @@ function studentForm(id){
  <div class="field"><label>القسم أو المجموعة</label><input type="text" name="group" value="${esc(s.group)}"></div>
  <div class="field"><label>تاريخ الالتحاق بالدعم</label><input type="date" name="joinDate" value="${s.joinDate}"></div></div>
  <div class="field"><label>المواد التي يستفيد فيها من الدعم</label><div class="chips">${SK.map(k=>`<label class="chk"><input type="checkbox" name="subjects" value="${k}" ${s.subjects.includes(k)?'checked':''}>${esc(SUBJ[k].name)}</label>`).join('')}</div></div>
+ <div class="fr2"><div class="field"><label>اسم ولي الأمر</label><input type="text" name="pname" value="${esc(s.parentName||'')}"></div><div class="field"><label>هاتف ولي الأمر (واتساب)</label><input type="tel" name="pphone" dir="ltr" placeholder="06XXXXXXXX" value="${esc(s.parentPhone||'')}"></div></div>
  <div class="field"><label>معلومات تربوية أولية</label><textarea name="info">${esc(s.info)}</textarea></div>
  ${SK.map(k=>`<div class="field"><label>التشخيص الأولي — ${esc(SUBJ[k].name)}</label><textarea name="d_${k}">${esc((s.diag||{})[k]||'')}</textarea></div>`).join('')}
  <div class="field"><label>ملاحظات الأستاذ</label><textarea name="notes">${esc(s.notes||'')}</textarea></div>`,f=>{
@@ -115,7 +116,7 @@ function studentForm(id){
   const dup=DB.students.find(x=>x.id!==id&&nrm(x.name)===nrm(name));
   if(dup&&!f.dataset.okdup){f.dataset.okdup='1';toast('تنبيه: يوجد متعلم بنفس الاسم. اضغط «حفظ» مرة أخرى للتأكيد');return false}
   const diag={};SK.forEach(k=>diag[k]=fd.get('d_'+k)||'');
-  const o={name,level:+fd.get('level'),group:fd.get('group').trim(),joinDate:fd.get('joinDate')||today(),subjects:fd.getAll('subjects'),info:fd.get('info'),notes:fd.get('notes'),diag:Object.assign({},id?stu(id).diag:{},diag)};
+  const o={name,level:+fd.get('level'),group:fd.get('group').trim(),joinDate:fd.get('joinDate')||today(),subjects:fd.getAll('subjects'),info:fd.get('info'),notes:fd.get('notes'),parentName:(fd.get('pname')||'').trim(),parentPhone:(fd.get('pphone')||'').trim(),diag:Object.assign({},id?stu(id).diag:{},diag)};
   if(id)Object.assign(stu(id),o);else DB.students.push({id:uid(),reco:'',...o});
   save();toast('تم الحفظ');render();return true});
 }
@@ -141,7 +142,7 @@ function pageProfile(id){
  else if(ui.tab==='abs')body=profAbs(s);
  else{ui.trk.sid=id;body=`<div class="card" id="trkCard">${trkControls(false)}<div id="trkBody">${trackingBlock(id,ui.trk)}</div></div>`}
  return `<div class="ph"><div><a href="#students" class="mut sm">→ المتعلمون</a><h1>${esc(s.name)}</h1><p>${lvl(s.level)}${s.group?' · '+esc(s.group):''} · ملتحق منذ ${fmt(s.joinDate)}</p><div class="row" style="margin-top:6px">${s.subjects.map(subjBadge).join('')}${pBadge(x.pr.status)}${x.pr.idx!=null?`<span class="badge b-gen">مؤشر التطور ${sgp(x.pr.idx)}</span>`:''}</div></div>
- <div class="row"><button class="btn green" data-act="sessionFor" data-id="${id}">${ico('plus')}حصة لهذا المتعلم</button><a class="btn primary" href="#report-${id}">${ico('file')}عرض التقرير</a><button class="btn" data-act="editStudent" data-id="${id}">${ico('edit')}تعديل</button></div></div>
+ <div class="row"><button class="btn green" data-act="sessionFor" data-id="${id}">${ico('plus')}حصة لهذا المتعلم</button><a class="btn primary" href="#report-${id}">${ico('file')}عرض التقرير</a><button class="btn wa" data-act="parentMsg" data-id="${id}" title="إرسال ملخص إلى ولي الأمر عبر واتساب">${ico('wa')}إرسال إلى ولي الأمر</button><button class="btn" data-act="editStudent" data-id="${id}">${ico('edit')}تعديل</button></div></div>
  <div class="tabs">${Object.entries(tabs).map(([k,v])=>`<button class="${ui.tab===k?'on':''}" data-act="tab" data-v="${k}">${v}</button>`).join('')}</div>${body}`;
 }
 function profInfo(s){
@@ -546,7 +547,7 @@ const ACT={
  seedDemo,rmDemo(){confirmBox('حذف كل السجلات الموسومة «تجريبي» فقط؟',removeDemo,'حذف التجريبي')},
  print(){window.print()}
 };
-Object.assign(ACT,REPORT_ACT,SURVEY_ACT);
+Object.assign(ACT,REPORT_ACT,SURVEY_ACT,PARENT_ACT);
 function subjForm(k){
  const v=k?SUBJ[k]:{name:'',short:'',color:PALETTE[Object.keys(SUBJ).length%PALETTE.length],on:true};
  modal(k?'تعديل المادة':'مادة جديدة',`<div class="field"><label>الاسم الكامل *</label><input type="text" name="name" value="${esc(v.name)}" required></div><div class="fr2"><div class="field"><label>الاسم المختصر</label><input type="text" name="short" value="${esc(v.short)}"></div><div class="field"><label>اللون</label><input type="color" name="color" value="${v.color}" style="height:42px"></div></div><label class="chk"><input type="checkbox" name="on" ${v.on!==false?'checked':''}>مفعّلة</label>`,f=>{
